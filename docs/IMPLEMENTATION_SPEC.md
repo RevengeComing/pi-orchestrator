@@ -135,7 +135,8 @@ Standalone: works in any Pi without the orchestrator. Every orchestrator-related
 packages/mode-manager/src/
   index.ts        factory: compat check (§5.7), config load, flags, commands, shortcuts, handlers
   compat.ts       SUPPORTED_PI_VERSIONS, capability probes, protocol constants
-  config.ts       TypeBox schema (§5.2), loading, static validation, config hash (ADR-0002 §8)
+  config.ts       TypeBox schema (§5.2), location, loading, static validation, config hash (ADR-0002 §8)
+  project-trust.ts  explicit project trust for project-local configs (§5.2, ADR-0010 §5.2)
   resolve.ts      registry validation (model, auth configured, thinking supported, tools, endpoint, transport)
   state.ts        ManagerState union + pure reducer next(state, event) → {state, effects}
   transition.ts   T0–T8 (ADR-0002 §4) incl. commit read-back and rollback
@@ -147,11 +148,30 @@ packages/mode-manager/src/
 
 ### 5.2 Configuration (final schema)
 
-Location (first found): `--mode-config <path>`, `$PI_MODE_MANAGER_CONFIG`, `<agentDir>/mode-manager.json`.
-No file at the **default** location, and neither `--mode-protocol` nor `--mode-strict` ⇒ `DISABLED` (no guarantees;
-startup notice). An **explicitly supplied** path (`--mode-config`, `PI_MODE_MANAGER_CONFIG`) that is missing or
+Location (first found): `--mode-config <path>`, `$PI_MODE_MANAGER_CONFIG`, the **project config**
+`<cwd>/.pi/mode-manager/config.json` (conditions below), `<agentDir>/mode-manager.json`.
+No file at the **default** locations, and neither `--mode-protocol` nor `--mode-strict` ⇒ `DISABLED` (unmanaged, no
+guarantees; startup notice). An **explicitly supplied** path (`--mode-config`, `PI_MODE_MANAGER_CONFIG`) that is missing or
 unreadable is an actionable `CONFIG_INVALID` error and never falls back to another location. No file with
-`--mode-protocol` or `--mode-strict` ⇒ `BLOCKED(CONFIG_INVALID)`: strict mode never becomes `DISABLED`. Project-local configs are not supported in v1. `additionalProperties: false` everywhere.
+`--mode-protocol` or `--mode-strict` ⇒ `BLOCKED(CONFIG_INVALID)`: strict mode never becomes `DISABLED`. `additionalProperties: false` everywhere.
+
+Project config (amended 2026-12-13; ADR-0010 §5.2):
+
+- Only `<cwd>/.pi/mode-manager/config.json` of the session's working directory; no parent traversal, no Git-root
+  discovery.
+- Never consulted in strict or orchestrated sessions (`--mode-strict` or any `--mode-protocol`): workers always receive
+  `--mode-config` (ADR-0003 §8).
+- Used only with **explicit project trust**: `ctx.isProjectTrusted()` **and** either a saved affirmative decision in
+  Pi's trust store for the directory or a parent (`/trust`), or `--approve`/`-a` on the command line. Pi's implicit
+  trust (granted by default to directories without Pi trust-requiring resources; `.pi/mode-manager/` is not one) and
+  session-only trust are not accepted. A trust-store read error is treated as untrusted.
+- A present but not explicitly trusted project config is ignored with a startup notice and shown in `/mode status`;
+  lookup continues with `<agentDir>/mode-manager.json`.
+- A used project config that is invalid is `CONFIG_INVALID`; there is no fallback to the agent-dir config.
+- Containment (realpath): the project config itself and every `promptFile` must resolve inside
+  `realpath(<cwd>)/.pi/mode-manager/` (`CONFIG_OUTSIDE_PROJECT`, `PROMPT_FILE_OUTSIDE_PROJECT`). Explicit and
+  agent-dir configs are not restricted.
+- The config hash does not depend on the location (identical content ⇒ identical hash).
 
 ```jsonc
 {
@@ -232,6 +252,11 @@ warming stop; L6 `tool_call` gate and `before_agent_start` tool filtering plus m
 | `/mode reload` | re-read config (ADR-0002 §3.1 rules) |
 | `/mode off` | only with `allowManualOverride: true`: explicit `UNMANAGED` |
 | `alt+m` / `alt+n` / per-mode shortcut | selector / next / direct |
+
+Shortcuts are registered during `session_start` from the configuration actually loaded (after the trust decision of
+§5.2). `/mode reload` does not change them; shortcut changes require Pi's `/reload` (verified: R23). Pi keeps the
+previous shortcut callback when a new extension instance registers no shortcuts; handlers of a discarded instance are
+inert (Pi invalidates its API; the mode manager also guards them).
 
 Flags: `--agent-mode <id>`, `--mode-strict`, `--mode-config <path>`, `--mode-deny-tools <a,b>`,
 `--mode-protocol <n>`, `--mode-instance <nonce>`.
@@ -718,6 +743,7 @@ static validation and runs end-to-end with mock providers and a temporary Go rep
 | — | Podman out of scope; writable worktree mounts by allowlist; default/local docker contexts only | ADR-0008 |
 | — | `orch_submit` for all outputs; no shared run sessions; redact test/command logs | ADR-0009 |
 | — | push guard on; `SSH_AUTH_SOCK` removed by default; context files follow trust with override | ADR-0010 |
+| — | project-local mode config `<cwd>/.pi/mode-manager/config.json`: cwd only, explicit trust (saved decision or `--approve`), realpath containment, never in strict/orchestrated sessions | §5.2, ADR-0010 §5.2 |
 
 ### 17.2 Remaining user decisions (defaults apply unless changed; none blocks M1)
 

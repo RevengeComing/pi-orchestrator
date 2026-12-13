@@ -111,6 +111,9 @@ Key facts established:
 | XT2 | `--tools read,ls`: `edit` not registered; cannot be enabled | same |
 | D8c/D8d | bare `continue: true` from `turn_end` / `agent_before_settle` issues no request; with a `custom_message` entry it does (D8f/D8g) | documented Pi behaviour; deny cells use the entry form |
 | — | unknown CLI flags print `Error: Unknown option` and Pi continues (exit 0) | hello-based handshake (ADR-0001 C3) |
+| PT1 (I11) | Pi trusts a directory **implicitly** when it has no Pi trust-requiring resources (`main.js`: `trustStore.get(cwd) ?? !hasTrustRequiringResources`); `.pi/mode-manager/` is not such a resource, so `ctx.isProjectTrusted()` is `true` without any user decision (1.9.1 and 1.10.0, code inspection + I11) | project mode config requires a saved trust decision or `--approve` in addition (spec §5.2, ADR-0010 §5.2) |
+| SC1 (R23) | `pi.registerShortcut` during `session_start` is effective: interactive mode reads extension shortcuts after `bindExtensions` has awaited `session_start`, on startup and on Pi `/reload` (and `/new`/`/resume`/`/fork`). Not documented in `docs/extensions.md`; relied on only with R23 | shortcuts registered from the loaded configuration; `/mode reload` cannot change them |
+| SC2 (R23) | `setupExtensionShortcuts` returns early when no extension shortcut is registered, leaving the previous instance's shortcut callback installed. Pi invalidates the discarded instance's API, so its handlers have no effect (R23: no transition, no handler error); the key is still consumed until the next non-empty shortcut set | limitation, documented; the mode manager additionally makes discarded handlers inert (not separately observable) |
 
 ## 5. Decision (ADR-0002 §7.3)
 
@@ -179,6 +182,16 @@ context gate closing paths that do reach a new turn.
 | CX3 | `openai-codex` over SSE in BLOCKED: prompt and extension message ⇒ 0 requests, 0 WebSocket frames |
 | CX4 | strict worker with `transport: "auto"`: codex mode rejected with `TRANSPORT_NOT_ALLOWED` |
 | I1–I10 | integration criteria (spec §15 M1), see the acceptance matrix in the M1 completion report |
+| I11 | project config with implicit trust only: ignored with a notice; without a global config `DISABLED`: 0 requests while initializing (no mode applied) and a prompt **does** reach the provider: DISABLED is unmanaged, not fail-closed. With a global config: READY in the global default mode |
+| I12 / I13 | project config with `--approve` / with a saved trust decision: READY in the project's default mode |
+| I14 / I15 | `--mode-strict` / `--mode-protocol` with a trusted project config and no `--mode-config`: `BLOCKED(CONFIG_INVALID)`, 0 requests |
+| I16 | `--mode-config` keeps precedence over a trusted project config |
+| I17 / I17b | trusted project config invalid / symlinked outside `.pi/mode-manager/`: `BLOCKED(CONFIG_INVALID)`; the valid agent-dir config is not used |
+| R23 (TUI) | shortcut works; `/mode reload` leaves shortcuts unchanged; after Pi `/reload` the new key works, the old key is inert, one press = one transition; after Pi `/reload` to no shortcuts the old key has no effect; trusted project config gets shortcuts, implicitly trusted none |
+
+I11–I17b and R23 (added 2026-12-13): PASS on Pi 1.9.1 and 1.10.0 (full M1 suite: 63 PASS, R15 OPEN as
+expected, on both; M0 suite on 1.10.0 identical to the recorded results). This does not change the supported-version
+list.
 
 Strict enforcement for `openai-codex` modes is now claimed **for the tested paths** (CX1/CX3: prompt and extension
 message over SSE). The other request paths were exercised with HTTP mock providers. The context gate runs before

@@ -4,11 +4,12 @@
  */
 import { readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getAgentDir, VERSION } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, ProjectTrustStore, VERSION } from "@earendil-works/pi-coding-agent";
 import { checkCtxCapabilities, checkPiCapabilities, checkVersion, type CompatResult } from "./compat.ts";
-import { type ConfigLoadResult, type LoadedConfig, loadConfig, locateConfig } from "./config.ts";
+import { type ConfigLoadResult, type ConfigLocation, type LoadedConfig, loadConfig, locateConfig } from "./config.ts";
 import { type ConfigState, ModeManager, type StartReason } from "./manager.ts";
 import { createPiPort } from "./pi-port.ts";
+import { explicitProjectTrust } from "./project-trust.ts";
 import { parseModeArgs } from "./protocol.ts";
 import { resolveTarget } from "./resolve.ts";
 import { renderList, renderStatus } from "./ui.ts";
@@ -31,20 +32,16 @@ function extensionVersion(): string {
 	}
 }
 
-/** Factory-time config location for shortcut registration only (flags are not readable in the factory). */
-function argvFlag(name: string): string | undefined {
-	const argv = process.argv;
-	for (let i = 0; i < argv.length; i++) {
-		if (argv[i] === `--${name}` && i + 1 < argv.length) return argv[i + 1];
-		if (argv[i].startsWith(`--${name}=`)) return argv[i].slice(name.length + 3);
-	}
-	return undefined;
-}
-
-function toConfigState(r: ConfigLoadResult): ConfigState {
-	if (r.status === "ok") return { status: "ok", config: r.config };
-	if (r.status === "absent") return { status: "absent", path: r.path };
-	return { status: "invalid", path: r.path, message: r.errors.filter((e) => e.level === "error").map((e) => `${e.code}: ${e.message}`).join("; ") };
+function toConfigState(r: ConfigLoadResult, loc: ConfigLocation): ConfigState {
+	const meta = { source: loc.source, ignoredProject: loc.ignoredProject, searched: loc.searched };
+	if (r.status === "ok") return { status: "ok", config: r.config, ...meta };
+	if (r.status === "absent") return { status: "absent", path: r.path, ...meta };
+	return {
+		status: "invalid",
+		path: r.path,
+		message: r.errors.filter((e) => e.level === "error").map((e) => `${e.code}: ${e.message}`).join("; "),
+		...meta,
+	};
 }
 
 function sleep(ms: number): Promise<void> {
@@ -60,6 +57,36 @@ export default function modeManagerExtension(pi: ExtensionAPI): void {
 	let ctxRef: ExtensionContext | undefined;
 	let mgr: ModeManager | undefined;
 	let abortedNotice = false;
+	// Set on session_shutdown: Pi keeps the previous shortcut callback when the next extension instance registers no
+	// shortcuts. Pi also invalidates a discarded instance's API; this guard makes its handlers inert regardless
+	// (defense in depth; spec §5.6, COMPATIBILITY.md §4).
+	let disposed = false;
+	let shortcutsRegistered = false;
+
+	const flagStr = (n: string) => {
+		const v = pi.getFlag(n);
+		return typeof v === "string" && v.length > 0 ? v : undefined;
+	};
+	/** Spec §5.2: flag, env, trusted project (never in strict/orchestrated sessions), agent dir. */
+	const locate = (ctx: ExtensionContext): ConfigLocation =>
+		locateConfig({
+			flagPath: flagStr(FLAG.config),
+			envPath: process.env.PI_MODE_MANAGER_CONFIG,
+			agentDir: getAgentDir(),
+			cwd: ctx.cwd,
+			projectAllowed: () =>
+				pi.getFlag(FLAG.strict) === true || pi.getFlag(FLAG.protocol) !== undefined
+					? { allowed: false, code: "PROJECT_NOT_IN_STRICT", detail: "strict and orchestrated sessions require --mode-config" }
+					: explicitProjectTrust({
+							ctxTrusted: typeof ctx.isProjectTrusted === "function" && ctx.isProjectTrusted() === true,
+							savedDecision: () => new ProjectTrustStore(getAgentDir()).get(ctx.cwd),
+							argv: process.argv,
+						}),
+		});
+	const loadState = (ctx: ExtensionContext): ConfigState => {
+		const loc = locate(ctx);
+		return toConfigState(loadConfig(loc), loc);
+	};
 
 	// Flags are registered even when compatibility fails, so Pi does not report unknown options.
 	if (typeof pi.registerFlag === "function") {
@@ -178,6 +205,10 @@ export default function modeManagerExtension(pi: ExtensionAPI): void {
 		mgr?.onExternalModelOrThinkingChange("thinking_level_select");
 	});
 
+	pi.on("session_shutdown", async () => {
+		disposed = true;
+	});
+
 	pi.on("session_start", async (event, ctx) => {
 		ctxRef = ctx;
 		let supportedLevels: unknown;
@@ -192,13 +223,15 @@ export default function modeManagerExtension(pi: ExtensionAPI): void {
 			piVersion: version,
 			supportedLevels: (m) => (typeof supportedLevels === "function" ? (supportedLevels as (x: unknown) => string[])(m) : []),
 		});
-		const flagStr = (n: string) => {
-			const v = pi.getFlag(n);
-			return typeof v === "string" && v.length > 0 ? v : undefined;
-		};
 		const protoRaw = flagStr(FLAG.protocol);
-		const loc = locateConfig(flagStr(FLAG.config), process.env.PI_MODE_MANAGER_CONFIG, getAgentDir());
-		const configState = toConfigState(loadConfig(loc));
+		const configState = loadState(ctx);
+		// Shortcuts come from the configuration actually loaded (after the trust decision). Pi's interactive mode reads
+		// extension shortcuts after session_start has completed (startup, /reload, /new, /resume, /fork), so
+		// registering here is effective; /mode reload never re-registers (shortcut changes need Pi /reload).
+		if (!shortcutsRegistered && configState.status === "ok") {
+			shortcutsRegistered = true;
+			registerShortcuts(pi, configState.config, () => (disposed ? undefined : mgr), (c) => (ctxRef = c));
+		}
 		mgr = new ModeManager(port, {
 			configState,
 			strict: pi.getFlag(FLAG.strict) === true,
@@ -245,8 +278,10 @@ export default function modeManagerExtension(pi: ExtensionAPI): void {
 					say(renderStatus(mgr));
 					return;
 				case "reload": {
-					const r = await mgr.reload(toConfigState(loadConfig(locateConfig(pi.getFlag(FLAG.config) as string | undefined, process.env.PI_MODE_MANAGER_CONFIG, getAgentDir()))));
-					say(`/mode reload: ${r.message}${r.ok ? " (shortcut changes require Pi /reload)" : ""}`, r.ok ? "info" : "error");
+					const next = loadState(ctx);
+					const r = await mgr.reload(next);
+					const ig = next.ignoredProject ? ` Ignored project config ${next.ignoredProject.path}: ${next.ignoredProject.detail}.` : "";
+					say(`/mode reload: ${r.message}${r.ok ? " (shortcut changes require Pi /reload)" : ""}${ig}`, r.ok ? "info" : "error");
 					return;
 				}
 				case "off": {
@@ -265,13 +300,6 @@ export default function modeManagerExtension(pi: ExtensionAPI): void {
 			}
 		},
 	});
-
-	const factoryConfig = (() => {
-		const loc = locateConfig(argvFlag(FLAG.config), process.env.PI_MODE_MANAGER_CONFIG, getAgentDir());
-		const r = loadConfig(loc);
-		return r.status === "ok" ? r.config : undefined;
-	})();
-	if (factoryConfig) registerShortcuts(pi, factoryConfig, () => mgr, (c) => (ctxRef = c));
 }
 
 function blockedRemedy(mgr: ModeManager): string {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ManagerState } from "../src/state.ts";
+import { renderStatus } from "../src/ui.ts";
 import { baseConfig, loadOk, makeManager, okState, readyManager } from "./helpers.ts";
 
 const INSTANCE = "AAAAAAAAAAAAAAAAAAAAAA";
@@ -43,6 +44,32 @@ describe("initialization", () => {
 		const c = makeManager({ configState: { status: "absent", path: "/x" }, requestedProtocol: 1, instanceIdRaw: INSTANCE });
 		await c.mgr.initialize("startup");
 		expect(blockCode(c.mgr.state)).toBe("CONFIG_INVALID");
+	});
+
+	it("ignored project config: notice when untrusted; DISABLED notice names both default paths; strict says why", async () => {
+		const ignoredProject = { path: "/p/.pi/mode-manager/config.json", code: "PROJECT_UNTRUSTED" as const, detail: "no saved trust decision" };
+		const searched = ["/p/.pi/mode-manager/config.json", "/agent/mode-manager.json"];
+		const a = makeManager({ configState: { status: "absent", path: "/agent/mode-manager.json", ignoredProject, searched } });
+		await a.mgr.initialize("startup");
+		expect(a.mgr.state.s).toBe("DISABLED");
+		const msgs = a.pi.notifications.map((n) => n.message);
+		expect(msgs.some((m) => m.includes("ignoring project mode config /p/.pi/mode-manager/config.json") && m.includes("--approve"))).toBe(true);
+		expect(msgs.some((m) => m.includes(searched.join(" or ")) && m.includes("unmanaged"))).toBe(true);
+		expect(renderStatus(a.mgr)).toContain("Ignored project config: /p/.pi/mode-manager/config.json (PROJECT_UNTRUSTED");
+		const b = makeManager({
+			configState: { status: "absent", path: "/agent/mode-manager.json", ignoredProject: { ...ignoredProject, code: "PROJECT_NOT_IN_STRICT" }, searched },
+			strict: true,
+		});
+		await b.mgr.initialize("startup");
+		expect(blockCode(b.mgr.state)).toBe("CONFIG_INVALID");
+		expect(b.mgr.state.s === "BLOCKED" && b.mgr.state.message).toContain("never used in strict or orchestrated sessions");
+		expect(b.pi.notifications.some((n) => n.message.includes("ignoring project mode config"))).toBe(false);
+	});
+
+	it("status shows the configuration source", async () => {
+		const { mgr } = makeManager({ configState: { ...okState(), source: "project" } });
+		await mgr.initialize("startup");
+		expect(renderStatus(mgr)).toMatch(/Config: .*mode-manager\.json \[project\] \(hash /);
 	});
 
 	it("invalid / explicitly missing config: BLOCKED(CONFIG_INVALID), never DISABLED", async () => {

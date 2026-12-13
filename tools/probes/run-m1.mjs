@@ -47,6 +47,7 @@ async function withMM(opts, fn) {
 	const ad = makeAgentDir(mock.url, opts.agent ?? {});
 	const cfgPath = join(ad.dir, "mm.json");
 	writeFileSync(cfgPath, JSON.stringify(opts.config ?? mmConfig()));
+	opts.prepare?.(ad, cfgPath); // optional: files in the agent or work directory before Pi starts (I11–I17)
 	const args = [
 		"--agent-dir", ad.dir, "--offline", "--no-extensions",
 		"-e", TRIGGER, "-e", MODE_MANAGER,
@@ -791,6 +792,108 @@ await probe("I10", "before_agent_start: mode instructions and tool filtering rea
 		const tools = (req?.body?.tools ?? []).map((x) => x.function?.name).sort();
 		record("I10", "before_agent_start: mode instructions and tool filtering reach the provider request", sys.includes("MM_PLAN_MARKER") && JSON.stringify(tools) === JSON.stringify([...MODES.plan.tools].sort()) ? "PASS" : "FAIL", { marker: sys.includes("MM_PLAN_MARKER"), tools });
 	});
+});
+
+// ---------------------------------------------------------------- project-local configuration (spec §5.2)
+// The work directory (Pi's cwd) gets .pi/mode-manager/config.json. It has no Pi trust-requiring resources, so Pi
+// trusts it implicitly; the mode manager must accept it only with a saved trust decision or --approve.
+const PROJECT_CFG = () => mmConfig({ defaultMode: "build" }); // distinguishable from the agent/explicit config (plan)
+const { mkdirSync, symlinkSync, realpathSync } = await import("node:fs");
+function writeProject(ad, content = PROJECT_CFG()) {
+	const dir = join(ad.work, ".pi", "mode-manager");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "config.json"), typeof content === "string" ? content : JSON.stringify(content));
+	return dir;
+}
+const totalRequests = (after) => MODEL_PREFIXES.reduce((n, p) => n + mock.count(p, { after }), 0);
+const IGNORED_NOTICE = "ignoring project mode config";
+
+await probe("I11", "project config with implicit trust only is ignored (notice); without a global config DISABLED = unmanaged", async (since) => {
+	const out = {};
+	await withMM({ configFlag: false, prepare: (ad) => writeProject(ad) }, async (pi) => {
+		out.state = mmStates(pi).at(-1);
+		out.notice = (await uiNotifications(pi)).some((m) => m.includes(IGNORED_NOTICE));
+		out.transitions = (await transitionEntries(pi)).length;
+		out.initRequests = totalRequests(since); // no request while initializing (no mode is applied)
+		const t = Date.now();
+		out.promptDisposition = (await prompt(pi, "hello")).data?.disposition ?? "accepted";
+		await settled(pi, t, 8000);
+		// DISABLED is unmanaged: the prompt is NOT blocked. This is evidence of the absence of enforcement, not of fail-closed.
+		out.postPromptRequests = totalRequests(t);
+		out.enforcement = "none (DISABLED is unmanaged)";
+	});
+	await withMM({ configFlag: false, prepare: (ad, cfgPath) => (writeProject(ad), writeFileSync(join(ad.dir, "mode-manager.json"), readFileSync(cfgPath))) }, async (pi) => {
+		out.withGlobal = { state: mmStates(pi).at(-1), binding: reports(pi, "mm-state").at(-1)?.binding, notice: (await uiNotifications(pi)).some((m) => m.includes(IGNORED_NOTICE)) };
+	});
+	const pass =
+		out.state === "DISABLED" && out.notice && out.transitions === 0 && out.initRequests === 0 && out.postPromptRequests >= 1 &&
+		out.withGlobal.state === "READY" && out.withGlobal.binding === "plan" && out.withGlobal.notice;
+	record("I11", "project config with implicit trust only is ignored (notice); without a global config DISABLED = unmanaged", pass ? "PASS" : "FAIL", out);
+});
+
+async function projectReady(id, title, opts) {
+	await probe(id, title, async () => {
+		await withMM({ configFlag: false, ...opts }, async (pi) => {
+			const commit = (await transitionEntries(pi)).find((e) => e.ok);
+			const out = {
+				state: mmStates(pi).at(-1),
+				binding: reports(pi, "mm-state").at(-1)?.binding,
+				appliedModel: commit?.applied?.modelId,
+				notice: (await uiNotifications(pi)).some((m) => m.includes(IGNORED_NOTICE)),
+			};
+			const pass = out.state === "READY" && out.binding === "build" && out.appliedModel === "mock-b" && !out.notice;
+			record(id, title, pass ? "PASS" : "FAIL", out);
+		});
+	});
+}
+await projectReady("I12", "project config with --approve is used (READY in the project's default mode)", {
+	prepare: (ad) => writeProject(ad),
+	args: ["--approve"],
+});
+await projectReady("I13", "project config with a saved affirmative trust decision is used", {
+	prepare: (ad) => (writeProject(ad), writeFileSync(join(ad.dir, "trust.json"), JSON.stringify({ [realpathSync(ad.work)]: true }))),
+});
+
+async function projectBlocked(id, title, opts) {
+	await probe(id, title, async (since) => {
+		await withMM({ configFlag: false, ...opts }, async (pi) => {
+			const out = { state: mmStates(pi).at(-1), transitions: (await transitionEntries(pi)).filter((e) => e.ok).length };
+			out.promptDisposition = (await prompt(pi, "hi")).data?.disposition;
+			await sleep(500);
+			out.requests = totalRequests(since);
+			const pass = out.state === "BLOCKED:CONFIG_INVALID" && out.transitions === 0 && out.promptDisposition === "handled" && out.requests === 0;
+			record(id, title, pass ? "PASS" : "FAIL", out);
+		});
+	});
+}
+await projectBlocked("I14", "strict session never uses a project config (even with --approve) → BLOCKED(CONFIG_INVALID)", {
+	strict: true,
+	prepare: (ad) => writeProject(ad),
+	args: ["--approve"],
+});
+await projectBlocked("I15", "orchestrated (--mode-protocol) session never uses a project config → BLOCKED(CONFIG_INVALID)", {
+	prepare: (ad) => writeProject(ad),
+	args: ["--approve", "--mode-protocol", "1", "--mode-instance", "Zm9vYmFyYmF6cXV4MTIzND"],
+});
+
+await probe("I16", "explicit --mode-config keeps precedence over a trusted project config", async () => {
+	await withMM({ prepare: (ad) => writeProject(ad), args: ["--approve"] }, async (pi) => {
+		const out = { state: mmStates(pi).at(-1), binding: reports(pi, "mm-state").at(-1)?.binding };
+		record("I16", "explicit --mode-config keeps precedence over a trusted project config", out.state === "READY" && out.binding === "plan" ? "PASS" : "FAIL", out);
+	});
+});
+
+await projectBlocked("I17", "invalid trusted project config → BLOCKED(CONFIG_INVALID); the valid global config is not used", {
+	prepare: (ad, cfgPath) => (writeProject(ad, "{ not json"), writeFileSync(join(ad.dir, "mode-manager.json"), readFileSync(cfgPath))),
+	args: ["--approve"],
+});
+await projectBlocked("I17b", "trusted project config symlinked outside .pi/mode-manager → BLOCKED(CONFIG_INVALID)", {
+	prepare: (ad, cfgPath) => {
+		const dir = join(ad.work, ".pi", "mode-manager");
+		mkdirSync(dir, { recursive: true });
+		symlinkSync(cfgPath, join(dir, "config.json"));
+	},
+	args: ["--approve"],
 });
 
 await Promise.race([mock.close(), sleep(2000)]);

@@ -3,7 +3,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import type { LoadedConfig } from "./config.ts";
+import type { ConfigSource, IgnoredProject, LoadedConfig } from "./config.ts";
 import type { PiPort } from "./pi-port.ts";
 import {
 	assertValid,
@@ -49,10 +49,19 @@ export type TransitionResult =
 	| { ok: true; config: EffectiveConfig; entryId: string }
 	| { ok: false; code: string; message: string; field?: string };
 
-export type ConfigState =
+/** Where the configuration came from (spec §5.2); informational, never part of the wire protocol. */
+export interface ConfigMeta {
+	source?: ConfigSource;
+	ignoredProject?: IgnoredProject;
+	searched?: string[];
+}
+
+export type ConfigState = (
 	| { status: "ok"; config: LoadedConfig }
 	| { status: "absent"; path: string }
-	| { status: "invalid"; path: string; message: string };
+	| { status: "invalid"; path: string; message: string }
+) &
+	ConfigMeta;
 
 export interface ManagerOptions {
 	configState: ConfigState;
@@ -222,17 +231,24 @@ export class ModeManager {
 			}
 		}
 		const cs = this.configState;
+		const ig = cs.ignoredProject;
+		if (ig?.code === "PROJECT_UNTRUSTED") {
+			this.port.notify(
+				`pi-mode-manager: ignoring project mode config ${ig.path}: ${ig.detail}. To use it, save a trust decision with /trust and restart, or start Pi with --approve.`,
+				"warning",
+			);
+		}
 		if (cs.status === "absent") {
 			if (this.opts.strict || this.protocolRequested) {
 				this.block(
 					"CONFIG_INVALID",
-					`no mode configuration found at ${cs.path}`,
+					`no mode configuration found at ${cs.path}${ig?.code === "PROJECT_NOT_IN_STRICT" ? ` (project config ${ig.path} is never used in strict or orchestrated sessions)` : ""}`,
 					"create the configuration or pass --mode-config <path>; strict and orchestrated use never runs without one",
 				);
 			} else {
 				this.dispatch({ type: "disable" });
 				this.port.notify(
-					`pi-mode-manager: no configuration at ${cs.path}; modes are disabled and no guarantees apply.`,
+					`pi-mode-manager: no configuration at ${(cs.searched ?? [cs.path]).join(" or ")}; modes are disabled (unmanaged) and no guarantees apply.`,
 					"warning",
 				);
 			}
