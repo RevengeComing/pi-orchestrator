@@ -72,6 +72,16 @@ describe("initialization", () => {
 		expect(renderStatus(mgr)).toMatch(/Config: .*mode-manager\.json \[project\] \(hash /);
 	});
 
+	it("status renders invalid configs with their source and unknown searched locations", async () => {
+		const bad = makeManager({ configState: { status: "invalid", path: "/p/.pi/mode-manager/config.json", message: "CONFIG_PARSE: x", source: "project" } });
+		await bad.mgr.initialize("startup");
+		expect(renderStatus(bad.mgr)).toContain("Config: INVALID /p/.pi/mode-manager/config.json [project]: CONFIG_PARSE: x");
+		// older call sites carry no `searched` list: the notice falls back to the single path
+		const absent = makeManager({ configState: { status: "absent", path: "/agent/mode-manager.json" } });
+		await absent.mgr.initialize("startup");
+		expect(renderStatus(absent.mgr)).toContain("Config: none at /agent/mode-manager.json");
+	});
+
 	it("invalid / explicitly missing config: BLOCKED(CONFIG_INVALID), never DISABLED", async () => {
 		const { mgr } = makeManager({ configState: { status: "invalid", path: "/x", message: "CONFIG_MISSING: …" } });
 		await mgr.initialize("startup");

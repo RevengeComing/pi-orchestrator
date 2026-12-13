@@ -42,3 +42,18 @@ export function explicitProjectTrust(input: ProjectTrustInput): ProjectDecision 
 		detail: "no saved trust decision and no --approve (implicit trust is not accepted)",
 	};
 }
+
+export interface ProjectConfigInput extends ProjectTrustInput {
+	/** `--mode-strict` is in effect. */
+	strict: boolean;
+	/** Any `--mode-protocol` value is in effect (also invalid ones: fail closed). */
+	protocolRequested: boolean;
+}
+
+/** Decision for the project config lookup (spec §5.2): never in strict or orchestrated sessions, else explicit trust. */
+export function projectConfigDecision(input: ProjectConfigInput): ProjectDecision {
+	if (input.strict || input.protocolRequested) {
+		return { allowed: false, code: "PROJECT_NOT_IN_STRICT", detail: "strict and orchestrated sessions require --mode-config" };
+	}
+	return explicitProjectTrust(input);
+}

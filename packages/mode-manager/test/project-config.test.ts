@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { type ConfigLocation, loadConfig, locateConfig, type ProjectDecision } from "../src/config.ts";
 import { baseConfig } from "./helpers.ts";
@@ -180,5 +180,83 @@ describe("project config containment (realpath)", () => {
 		const loc = locateConfig({ agentDir, cwd: tmp("mm-empty-"), projectAllowed: ALLOW });
 		expect(loc.source).toBe("agent");
 		expect(loadConfig(loc).status).toBe("ok");
+	});
+});
+
+describe("an ignored project config cannot influence the session", () => {
+	it("a malformed untrusted project config does not block; the agent config loads", () => {
+		const { cwd, agentDir } = project("{ not json");
+		writeFileSync(join(agentDir, "mode-manager.json"), JSON.stringify(baseConfig()));
+		const loc = locateConfig({ agentDir, cwd, projectAllowed: DENY });
+		expect(loc.source).toBe("agent");
+		const r = loadConfig(loc);
+		expect(r.status).toBe("ok");
+		if (r.status === "ok") expect(r.config.defaultMode).toBe("plan");
+	});
+
+	it("a hostile promptFile in an untrusted project config is never read", () => {
+		const out = tmp("mm-out-");
+		writeFileSync(join(out, "secret.md"), "SECRET");
+		const { cwd, agentDir } = project(withPrompt(join(out, "secret.md")));
+		writeFileSync(join(agentDir, "mode-manager.json"), JSON.stringify(baseConfig()));
+		const r = loadConfig(locateConfig({ agentDir, cwd, projectAllowed: DENY }));
+		expect(r.status).toBe("ok");
+		if (r.status === "ok") {
+			expect(r.config.modes.get("plan")?.instructionText).toBe("PLAN"); // agent config, not the project one
+			expect(r.config.path).toBe(join(agentDir, "mode-manager.json"));
+		}
+	});
+
+	it("a trusted project config does not win over a strict session: the agent config is used", () => {
+		const { cwd, agentDir } = project(); // project defaultMode is the same; use an agent config that differs
+		const agentCfg = baseConfig();
+		agentCfg.defaultMode = "review";
+		writeFileSync(join(agentDir, "mode-manager.json"), JSON.stringify(agentCfg));
+		const loc = locateConfig({
+			agentDir,
+			cwd,
+			projectAllowed: () => ({ allowed: false, code: "PROJECT_NOT_IN_STRICT", detail: "strict" }),
+		});
+		expect(loc.source).toBe("agent");
+		const r = loadConfig(loc);
+		expect(r.status === "ok" && r.config.defaultMode).toBe("review");
+	});
+});
+
+describe("project lookup edge cases", () => {
+	it("a present project config without a trust callback is refused (no trust decision available)", () => {
+		const { cwd, agentDir } = project();
+		const loc = locateConfig({ agentDir, cwd });
+		expect(loc.source).toBe("agent");
+		expect(loc.ignoredProject).toEqual({ path: join(cwd, ".pi/mode-manager/config.json"), code: "PROJECT_UNTRUSTED", detail: "no trust decision available" });
+	});
+
+	it(".pi is a regular file: no project config, no crash, agent location used", () => {
+		const cwd = tmp("mm-proj-");
+		writeFileSync(join(cwd, ".pi"), "not a directory");
+		const spy = vi.fn(ALLOW);
+		const loc = locateConfig({ agentDir: "/agent", cwd, projectAllowed: spy });
+		expect(loc).toEqual({
+			path: "/agent/mode-manager.json",
+			explicit: false,
+			source: "agent",
+			searched: [join(cwd, ".pi/mode-manager/config.json"), "/agent/mode-manager.json"],
+		});
+		expect(spy).not.toHaveBeenCalled();
+	});
+
+	it("a relative cwd resolves against the process cwd", () => {
+		const proj = project(undefined);
+		const rel = relative(resolve("."), proj.cwd);
+		expect(rel.startsWith("..")).toBe(true); // the temp dir is not under the repository, so this really exercises resolution
+		const loc = locateConfig({ agentDir: proj.agentDir, cwd: rel, projectAllowed: ALLOW });
+		expect(loc.source).toBe("project");
+		expect(loc.path).toBe(join(proj.cwd, ".pi/mode-manager/config.json"));
+	});
+
+	it("a promptFile resolving to the config directory itself is refused (fail closed)", () => {
+		const p = project(withPrompt("."));
+		const codes = loadConfig(locateConfig({ agentDir: p.agentDir, cwd: p.cwd, projectAllowed: ALLOW }));
+		expect(codes.status === "invalid" && codes.errors.map((e) => e.code)).toContain("PROMPT_FILE_OUTSIDE_PROJECT");
 	});
 });

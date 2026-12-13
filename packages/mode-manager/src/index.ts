@@ -9,7 +9,7 @@ import { checkCtxCapabilities, checkPiCapabilities, checkVersion, type CompatRes
 import { type ConfigLoadResult, type ConfigLocation, type LoadedConfig, loadConfig, locateConfig } from "./config.ts";
 import { type ConfigState, ModeManager, type StartReason } from "./manager.ts";
 import { createPiPort } from "./pi-port.ts";
-import { explicitProjectTrust } from "./project-trust.ts";
+import { projectConfigDecision } from "./project-trust.ts";
 import { parseModeArgs } from "./protocol.ts";
 import { resolveTarget } from "./resolve.ts";
 import { renderList, renderStatus } from "./ui.ts";
@@ -75,13 +75,13 @@ export default function modeManagerExtension(pi: ExtensionAPI): void {
 			agentDir: getAgentDir(),
 			cwd: ctx.cwd,
 			projectAllowed: () =>
-				pi.getFlag(FLAG.strict) === true || pi.getFlag(FLAG.protocol) !== undefined
-					? { allowed: false, code: "PROJECT_NOT_IN_STRICT", detail: "strict and orchestrated sessions require --mode-config" }
-					: explicitProjectTrust({
-							ctxTrusted: typeof ctx.isProjectTrusted === "function" && ctx.isProjectTrusted() === true,
-							savedDecision: () => new ProjectTrustStore(getAgentDir()).get(ctx.cwd),
-							argv: process.argv,
-						}),
+				projectConfigDecision({
+					strict: pi.getFlag(FLAG.strict) === true,
+					protocolRequested: pi.getFlag(FLAG.protocol) !== undefined,
+					ctxTrusted: typeof ctx.isProjectTrusted === "function" && ctx.isProjectTrusted() === true,
+					savedDecision: () => new ProjectTrustStore(getAgentDir()).get(ctx.cwd),
+					argv: process.argv,
+				}),
 		});
 	const loadState = (ctx: ExtensionContext): ConfigState => {
 		const loc = locate(ctx);
