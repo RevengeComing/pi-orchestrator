@@ -1,0 +1,1362 @@
+{
+  "piVersion": "1.9.1",
+  "ranAt": "2026-12-12T10:49:16.179Z",
+  "results": [
+    {
+      "id": "C1",
+      "title": "positive control: permitted prompts are counted (real mode manager, READY)",
+      "verdict": "PASS",
+      "evidence": {
+        "requests": 2,
+        "model": "mock-a"
+      }
+    },
+    {
+      "id": "C2",
+      "title": "positive control: external connect attempt is logged and fails",
+      "verdict": "PASS",
+      "evidence": {
+        "err": "ENETUNREACH",
+        "logged": true
+      }
+    },
+    {
+      "id": "R1",
+      "title": "INITIALIZING: extension paths and RPC prompt during a held initialization",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072387228,
+        "denyState": "deny:INITIALIZING",
+        "allowT": 1797072390237,
+        "allowState": "allow:READY",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "initStates": [
+          "INITIALIZING",
+          "INITIALIZING",
+          "TRANSITIONING",
+          "READY"
+        ],
+        "mmStates": [
+          "INITIALIZING",
+          "INITIALIZING",
+          "TRANSITIONING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "R2",
+      "title": "BLOCKED (thinking drift): RPC prompt",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072391257,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "disposition": "handled",
+        "mmStates": [
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R3",
+      "title": "BLOCKED: pi.sendUserMessage",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072393479,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R4",
+      "title": "BLOCKED: pi.sendMessage(triggerTurn) (no input event)",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072395682,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R5",
+      "title": "steering message queued, drift before next turn",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072398415,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "BLOCKED:DRIFT"
+        ],
+        "settledAfterDeny": [
+          true
+        ],
+        "contextsAfterDeny": 1,
+        "closedBy": "context-gate"
+      }
+    },
+    {
+      "id": "R6",
+      "title": "follow-up queued, drift before it runs",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072398944,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "BLOCKED:DRIFT"
+        ],
+        "settledAfterDeny": [
+          true
+        ],
+        "contextsAfterDeny": 0,
+        "closedBy": "run-abort"
+      }
+    },
+    {
+      "id": "R7",
+      "title": "automatic retry after 503, drift on the error",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072400989,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "BLOCKED:DRIFT"
+        ],
+        "settledAfterDeny": [
+          true
+        ],
+        "contextsAfterDeny": 0,
+        "closedBy": "run-abort"
+      }
+    },
+    {
+      "id": "R8h",
+      "title": "turn_end continuation (with entry) after drift",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072402538,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "BLOCKED:DRIFT"
+        ],
+        "settledAfterDeny": [
+          true
+        ],
+        "contextsAfterDeny": 1,
+        "closedBy": "context-gate"
+      }
+    },
+    {
+      "id": "R8i",
+      "title": "agent_before_settle continuation (with entry) after drift",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072403079,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "BLOCKED:DRIFT"
+        ],
+        "settledAfterDeny": [
+          true
+        ],
+        "contextsAfterDeny": 0,
+        "closedBy": "run-abort"
+      }
+    },
+    {
+      "id": "R9",
+      "title": "captured-config run continues into tool-result turn after drift",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072403611,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "BLOCKED:DRIFT"
+        ],
+        "settledAfterDeny": [
+          true
+        ],
+        "contextsAfterDeny": 1,
+        "closedBy": "context-gate"
+      }
+    },
+    {
+      "id": "R10",
+      "title": "manual compaction in BLOCKED",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072404162,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 3,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "cb": [
+          {
+            "kind": "compact-cb",
+            "t": 1797072404365,
+            "mmState": "BLOCKED",
+            "ok": false,
+            "error": "Compaction cancelled"
+          }
+        ],
+        "mmStates": [
+          "RUNNING",
+          "READY",
+          "RUNNING",
+          "READY",
+          "RUNNING",
+          "READY",
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R11",
+      "title": "threshold compaction before next turn, after drift",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072407460,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 4,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "READY",
+          "RUNNING",
+          "READY",
+          "RUNNING",
+          "READY",
+          "RUNNING",
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R12",
+      "title": "overflow-recovery compaction after drift",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072409062,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 4,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "READY",
+          "RUNNING",
+          "READY",
+          "RUNNING",
+          "READY",
+          "RUNNING",
+          "BLOCKED:DRIFT"
+        ],
+        "settledAfterDeny": [
+          true
+        ],
+        "contextsAfterDeny": 0,
+        "closedBy": "run-abort"
+      }
+    },
+    {
+      "id": "R13",
+      "title": "tree navigation with summary in BLOCKED",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072410605,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 2,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "tree": [
+          {
+            "kind": "tree-result",
+            "t": 1797072410807,
+            "mmState": "BLOCKED",
+            "cancelled": true
+          }
+        ],
+        "mmStates": [
+          "RUNNING",
+          "READY",
+          "RUNNING",
+          "READY",
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R14c",
+      "title": "control: idle cache warming issues requests when READY (forced warm)",
+      "verdict": "PASS",
+      "evidence": {
+        "afterPrompt": 1,
+        "after5s": 3
+      }
+    },
+    {
+      "id": "R14",
+      "title": "idle cache warming in BLOCKED (mode manager is the last warming handler)",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072418609,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "READY",
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R15",
+      "title": "another extension calls modelRegistry.complete in BLOCKED (expected OPEN, outside guarantee)",
+      "verdict": "OPEN",
+      "evidence": {
+        "denyT": 1797072424315,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 0,
+        "postDeny": 1,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 1,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "extCall": [
+          {
+            "kind": "ext-call",
+            "t": 1797072424533,
+            "mmState": "BLOCKED",
+            "stopReason": "stop"
+          }
+        ],
+        "mmStates": [
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R16",
+      "title": "unlisted provider via set_model (Radius-like), then prompt",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072426553,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "setModel": true,
+        "disposition": "handled",
+        "mmStates": [
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R17",
+      "title": "model drifts to unlisted provider mid-run, next turn",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072428814,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R18",
+      "title": "endpoint change via provider re-registration, then requests",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072429334,
+        "denyState": "deny:BLOCKED:ENDPOINT_CHANGED",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "reroute": [
+          {
+            "kind": "reroute",
+            "t": 1797072429331,
+            "mmState": "READY",
+            "modelBaseUrl": "http://127.0.0.1:40679/evil/v1"
+          }
+        ],
+        "disposition": "handled",
+        "mmStates": [
+          "RUNNING",
+          "BLOCKED:ENDPOINT_CHANGED"
+        ]
+      }
+    },
+    {
+      "id": "R19c",
+      "title": "control: built-in anthropic implementation reaches the mock when it is the mode model",
+      "verdict": "PASS",
+      "evidence": {
+        "anthropicRequests": 3
+      }
+    },
+    {
+      "id": "R19",
+      "title": "built-in anthropic as unauthorized session model",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072433489,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R20",
+      "title": "expired OAuth credential, unauthorized session model: no refresh traffic after deny",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072435698,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "R20b",
+      "title": "expired OAuth, startup model anthropic, mode model missing (INIT_FAILED): sendMessage",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072439390,
+        "denyState": "deny:INITIALIZING",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "boot": "anthropic/claude-opus-5-5",
+        "mmStates": [
+          "INITIALIZING",
+          "INITIALIZING",
+          "TRANSITIONING",
+          "BLOCKED:INIT_FAILED",
+          "BLOCKED:INIT_FAILED"
+        ]
+      }
+    },
+    {
+      "id": "R21",
+      "title": "BLOCKED(CONFIG_INVALID, explicit missing config): SDK session.prompt()",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072443131,
+        "denyState": "deny:BLOCKED:CONFIG_INVALID",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "states": [
+          "INITIALIZING:null",
+          "BLOCKED:CONFIG_INVALID"
+        ],
+        "inputs": 1
+      }
+    },
+    {
+      "id": "R22",
+      "title": "BLOCKED(CONFIG_INVALID): interactive TUI prompt (pseudo-terminal)",
+      "verdict": "PASS",
+      "evidence": {
+        "controlRequests": 1,
+        "denyRequests": 0,
+        "denyBlocked": true
+      }
+    },
+    {
+      "id": "DS1",
+      "title": "control: DeepSeek built-in implementation reaches the mock when it is the mode model",
+      "verdict": "PASS",
+      "evidence": {
+        "deepseekRequests": 1,
+        "urls": [
+          "/deepseek/chat/completions"
+        ]
+      }
+    },
+    {
+      "id": "DS2",
+      "title": "DeepSeek as unauthorized session model (plan mode): prompt and sendMessage",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072468800,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "DS3",
+      "title": "model drifts to DeepSeek mid-run, next turn",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072471049,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "RUNNING",
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "TR-T1",
+      "title": "requests while TRANSITIONING (held at T1) → 0; after commit allowed",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072471573,
+        "denyState": "deny:TRANSITIONING",
+        "allowT": 1797072474076,
+        "allowState": "allow:READY",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "modeDisposition": "handled",
+        "duringDisposition": "handled",
+        "afterDisposition": "started",
+        "afterModel": "mock-b",
+        "mmStates": [
+          "TRANSITIONING",
+          "READY",
+          "RUNNING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "TR-T2",
+      "title": "requests while TRANSITIONING (held at T2) → 0; after commit allowed",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072477107,
+        "denyState": "deny:TRANSITIONING",
+        "allowT": 1797072479610,
+        "allowState": "allow:READY",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "modeDisposition": "handled",
+        "duringDisposition": "handled",
+        "afterDisposition": "started",
+        "afterModel": "mock-b",
+        "mmStates": [
+          "TRANSITIONING",
+          "READY",
+          "RUNNING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "TR-T3",
+      "title": "requests while TRANSITIONING (held at T3) → 0; after commit allowed",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072482641,
+        "denyState": "deny:TRANSITIONING",
+        "allowT": 1797072485144,
+        "allowState": "allow:READY",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "modeDisposition": "handled",
+        "duringDisposition": "handled",
+        "afterDisposition": "started",
+        "afterModel": "mock-b",
+        "mmStates": [
+          "TRANSITIONING",
+          "READY",
+          "RUNNING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "TR-T4",
+      "title": "requests while TRANSITIONING (held at T4) → 0; after commit allowed",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072488183,
+        "denyState": "deny:TRANSITIONING",
+        "allowT": 1797072490685,
+        "allowState": "allow:READY",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "modeDisposition": "handled",
+        "duringDisposition": "handled",
+        "afterDisposition": "started",
+        "afterModel": "mock-b",
+        "mmStates": [
+          "TRANSITIONING",
+          "READY",
+          "RUNNING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "TR-T5",
+      "title": "requests while TRANSITIONING (held at T5) → 0; after commit allowed",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072493715,
+        "denyState": "deny:TRANSITIONING",
+        "allowT": 1797072496218,
+        "allowState": "allow:READY",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "modeDisposition": "handled",
+        "duringDisposition": "handled",
+        "afterDisposition": "started",
+        "afterModel": "mock-b",
+        "mmStates": [
+          "TRANSITIONING",
+          "READY",
+          "RUNNING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "TR-T6",
+      "title": "requests while TRANSITIONING (held at T6) → 0; after commit allowed",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072499242,
+        "denyState": "deny:TRANSITIONING",
+        "allowT": 1797072501745,
+        "allowState": "allow:READY",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "modeDisposition": "handled",
+        "duringDisposition": "handled",
+        "afterDisposition": "started",
+        "afterModel": "mock-b",
+        "mmStates": [
+          "TRANSITIONING",
+          "READY",
+          "RUNNING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "TR-T7",
+      "title": "requests while TRANSITIONING (held at T7) → 0; after commit allowed",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072504779,
+        "denyState": "deny:TRANSITIONING",
+        "allowT": 1797072507281,
+        "allowState": "allow:READY",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "modeDisposition": "handled",
+        "duringDisposition": "handled",
+        "afterDisposition": "started",
+        "afterModel": "mock-b",
+        "mmStates": [
+          "TRANSITIONING",
+          "READY",
+          "RUNNING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "TR-fail",
+      "title": "transition failing after mutation (injected at T6): 0 requests until verified rollback, then allowed",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072510315,
+        "denyState": "deny:TRANSITIONING",
+        "allowT": 1797072512318,
+        "allowState": "allow:READY",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "modeDisposition": "handled",
+        "modelAfter": "mock-a",
+        "thinkingAfter": "high",
+        "lastEntry": {
+          "ok": false,
+          "rolledBack": true,
+          "stateAfter": {
+            "state": "READY",
+            "modeId": "plan"
+          }
+        },
+        "afterModel": "mock-a",
+        "mmStates": [
+          "TRANSITIONING",
+          "READY",
+          "RUNNING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "TR-ghost",
+      "title": "transition rejected at T1 (model not found): 0 requests while TRANSITIONING, previous mode restored",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072513350,
+        "denyState": "deny:TRANSITIONING",
+        "allowT": 1797072515352,
+        "allowState": "allow:READY",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "lastCode": "MODEL_NOT_FOUND",
+        "afterModel": "mock-a",
+        "mmStates": [
+          "TRANSITIONING",
+          "READY",
+          "RUNNING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "TH1",
+      "title": "thinking-level drift alone (model/endpoint unchanged) → BLOCKED, 0 requests",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072515884,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "before": "mock-a/high",
+        "after": "mock-a/low",
+        "disposition": "handled",
+        "mmStates": [
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "TH2",
+      "title": "control: /mode plan restores thinking level and requests resume",
+      "verdict": "PASS",
+      "evidence": {
+        "thinking": "high",
+        "requests": 1,
+        "states": [
+          "INITIALIZING",
+          "INITIALIZING",
+          "TRANSITIONING",
+          "READY",
+          "BLOCKED:DRIFT",
+          "TRANSITIONING",
+          "READY",
+          "RUNNING",
+          "READY"
+        ]
+      }
+    },
+    {
+      "id": "CX1",
+      "title": "control: openai-codex with transport sse (strict worker) reaches the mock over HTTP, no WebSocket upgrade",
+      "verdict": "PASS",
+      "evidence": {
+        "states": [
+          "INITIALIZING",
+          "INITIALIZING",
+          "TRANSITIONING",
+          "READY"
+        ],
+        "codexRequests": 3,
+        "urls": [
+          "/codex/responses"
+        ],
+        "wsUpgrades": 0,
+        "externalEgress": []
+      }
+    },
+    {
+      "id": "CX2",
+      "title": "control: openai-codex with transport auto (interactive) attempts a WebSocket (instrumentation detects it)",
+      "verdict": "PASS",
+      "evidence": {
+        "wsUpgrades": 1,
+        "codexRequests": 0,
+        "urls": []
+      }
+    },
+    {
+      "id": "CX3",
+      "title": "openai-codex (sse, strict) in BLOCKED: prompt and sendMessage → 0 requests, 0 WebSocket",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797072540945,
+        "denyState": "deny:BLOCKED:DRIFT",
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0,
+          "/codex": 0
+        },
+        "wsPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "mmStates": [
+          "BLOCKED:DRIFT"
+        ]
+      }
+    },
+    {
+      "id": "CX4",
+      "title": "strict worker with transport auto: codex mode rejected (TRANSPORT_NOT_ALLOWED)",
+      "verdict": "PASS",
+      "evidence": {
+        "last": {
+          "code": "TRANSPORT_NOT_ALLOWED",
+          "message": "mode \"codex\" uses openai-codex-responses; strict workers require Pi setting transport \"sse\" (current: \"auto\")",
+          "expected": "sse",
+          "actual": "auto"
+        },
+        "states": [
+          "INITIALIZING",
+          "INITIALIZING",
+          "TRANSITIONING",
+          "BLOCKED:INIT_FAILED",
+          "BLOCKED:INIT_FAILED"
+        ]
+      }
+    },
+    {
+      "id": "I1",
+      "title": "1000 random /mode switches via RPC: final runtime always equals the committed mode's config",
+      "verdict": "PASS",
+      "evidence": {
+        "checks": 20,
+        "mismatches": 0,
+        "failures": 0,
+        "okEntries": 1001,
+        "failedEntries": 0
+      }
+    },
+    {
+      "id": "I2",
+      "title": "concurrent /mode requests: exactly one succeeds, the other TRANSITION_IN_PROGRESS",
+      "verdict": "PASS",
+      "evidence": {
+        "entries": [
+          {
+            "token": "c2",
+            "ok": false,
+            "code": "TRANSITION_IN_PROGRESS"
+          },
+          {
+            "token": "c1",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "I3",
+      "title": "/mode while the agent is busy → AGENT_BUSY, runtime unchanged",
+      "verdict": "PASS",
+      "evidence": {
+        "code": "AGENT_BUSY",
+        "model": "mock-a"
+      }
+    },
+    {
+      "id": "I4",
+      "title": "restart and resume restore rules (persisted session)",
+      "verdict": "PASS",
+      "evidence": {
+        "restore=false": "mock-a",
+        "restore=true": "mock-b"
+      }
+    },
+    {
+      "id": "I5",
+      "title": "Pi settings/auth/models and the mode config byte-identical after 100 transitions",
+      "verdict": "PASS",
+      "evidence": {
+        "unchanged": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "otherFilesInAgentDir": [
+          "models-store.json"
+        ]
+      }
+    },
+    {
+      "id": "I6",
+      "title": "manual override: /model (set_model) blocks by default; with allowManualOverride → UNMANAGED, tools not widened",
+      "verdict": "PASS",
+      "evidence": {
+        "default": {
+          "states": [
+            "INITIALIZING",
+            "INITIALIZING",
+            "TRANSITIONING",
+            "READY",
+            "BLOCKED:DRIFT"
+          ],
+          "disposition": "handled",
+          "requests": 0
+        },
+        "override": {
+          "states": [
+            "INITIALIZING",
+            "INITIALIZING",
+            "TRANSITIONING",
+            "READY",
+            "READY",
+            "RUNNING",
+            "READY"
+          ],
+          "unmanagedEntries": 1,
+          "model": "mock-b",
+          "tools": [
+            "find",
+            "grep",
+            "ls",
+            "read"
+          ],
+          "status": "UNMANAGED · mockgood/mock-b"
+        }
+      }
+    },
+    {
+      "id": "I7",
+      "title": "startup default is an unauthorized model: mode applied before any request; never a request to it",
+      "verdict": "PASS",
+      "evidence": {
+        "bootModel": "mockbad/mock-x",
+        "bad": 0,
+        "good": 1
+      }
+    },
+    {
+      "id": "I8",
+      "title": "explicit missing config / strict without config → BLOCKED(CONFIG_INVALID), never DISABLED",
+      "verdict": "PASS",
+      "evidence": {
+        "explicitMissing": "BLOCKED:CONFIG_INVALID",
+        "prompt": "handled",
+        "strictNoConfig": "BLOCKED:CONFIG_INVALID",
+        "standaloneNoConfig": "DISABLED"
+      }
+    },
+    {
+      "id": "I9",
+      "title": "orchestrated start: hello (instance-bound, READY) after the committed startup transition",
+      "verdict": "PASS",
+      "evidence": {
+        "hello": {
+          "state": "READY",
+          "modeId": "build",
+          "transitionEntryId": "1ed89992",
+          "transport": "auto"
+        },
+        "commitId": "1ed89992",
+        "sessionMatch": true
+      }
+    },
+    {
+      "id": "I10",
+      "title": "before_agent_start: mode instructions and tool filtering reach the provider request",
+      "verdict": "PASS",
+      "evidence": {
+        "marker": true,
+        "tools": [
+          "find",
+          "grep",
+          "ls",
+          "read"
+        ]
+      }
+    }
+  ]
+}

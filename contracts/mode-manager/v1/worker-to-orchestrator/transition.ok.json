@@ -1,0 +1,31 @@
+{
+  "protocol": 1,
+  "instanceId": "AAAAAAAAAAAAAAAAAAAAAA",
+  "ok": true,
+  "modeId": "plan",
+  "reason": "startup",
+  "commitToken": "<commitToken>",
+  "configHash": "e6536991c4de3c2ff4b37ac385a12443841b744df77510276c72a5daa4fb5fe2",
+  "applied": {
+    "provider": "anthropic",
+    "modelId": "opus",
+    "api": "anthropic-messages",
+    "thinkingLevel": "high",
+    "tools": [
+      "find",
+      "grep",
+      "ls",
+      "read"
+    ],
+    "transport": "auto",
+    "endpoint": {
+      "modelBaseUrl": "https://api.anthropic.com",
+      "extensionOverride": false
+    }
+  },
+  "stateAfter": {
+    "state": "READY",
+    "modeId": "plan"
+  },
+  "at": "<at>"
+}

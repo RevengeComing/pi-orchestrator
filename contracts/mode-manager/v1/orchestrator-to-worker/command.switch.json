@@ -1,0 +1,5 @@
+{
+  "description": "Mode switch commands sent by the orchestrator via RPC prompt (ADR-0003 §2, §4.6).",
+  "valid": ["/mode build --request 01JD5Z8Y7Q2W3E4R5T6Y7U8I9O.0", "/mode review --request task_1.2", "/mode test"],
+  "invalid": ["/mode build --request bad/token", "/mode Build", "/mode build --request", "/mode build --other x"]
+}

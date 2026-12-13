@@ -1,0 +1,23 @@
+{
+  "protocol": 1,
+  "instanceId": "AAAAAAAAAAAAAAAAAAAAAA",
+  "sessionId": "<sessionId>",
+  "startReason": "startup",
+  "requestedProtocol": 1,
+  "supportedProtocols": [
+    1
+  ],
+  "readableProtocols": [
+    1
+  ],
+  "piVersion": "1.9.1",
+  "extensionVersion": "0.1.0",
+  "configPath": "<configPath>",
+  "configHash": "e9f37e53d3980d94d587c8e87f899cb06d7d70151fff93e601572a41e8083f57",
+  "init": {
+    "state": "BLOCKED",
+    "blockCode": "INIT_FAILED",
+    "message": "MODEL_NOT_FOUND: model anthropic/missing (mode \"plan\") is not in Pi's model registry; no fallback is used"
+  },
+  "at": "<at>"
+}

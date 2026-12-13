@@ -1,0 +1,24 @@
+{
+  "protocol": 1,
+  "instanceId": "AAAAAAAAAAAAAAAAAAAAAA",
+  "sessionId": "<sessionId>",
+  "startReason": "startup",
+  "requestedProtocol": 1,
+  "supportedProtocols": [
+    1
+  ],
+  "readableProtocols": [
+    1
+  ],
+  "piVersion": "1.9.1",
+  "extensionVersion": "0.1.0",
+  "configPath": "<configPath>",
+  "configHash": "e6536991c4de3c2ff4b37ac385a12443841b744df77510276c72a5daa4fb5fe2",
+  "init": {
+    "state": "READY",
+    "modeId": "plan",
+    "transitionEntryId": "<entryId>",
+    "transport": "auto"
+  },
+  "at": "<at>"
+}

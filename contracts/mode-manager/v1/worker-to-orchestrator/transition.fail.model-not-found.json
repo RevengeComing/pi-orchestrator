@@ -1,0 +1,20 @@
+{
+  "protocol": 1,
+  "instanceId": "AAAAAAAAAAAAAAAAAAAAAA",
+  "ok": false,
+  "modeId": "build",
+  "previousModeId": "plan",
+  "reason": "rpc",
+  "requestToken": "t2.0",
+  "commitToken": "<commitToken>",
+  "configHash": "455d864f37e06d4e9e68b53d754343873f8f31b89ca1722e406d0adc2b887ccc",
+  "stateAfter": {
+    "state": "READY",
+    "modeId": "plan"
+  },
+  "error": {
+    "code": "MODEL_NOT_FOUND",
+    "message": "model deepseek/nope (mode \"build\") is not in Pi's model registry; no fallback is used"
+  },
+  "at": "<at>"
+}

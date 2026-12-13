@@ -1,0 +1,24 @@
+{
+  "protocol": 1,
+  "instanceId": "AAAAAAAAAAAAAAAAAAAAAA",
+  "ok": false,
+  "modeId": "build",
+  "previousModeId": "plan",
+  "reason": "rpc",
+  "requestToken": "t3.0",
+  "commitToken": "<commitToken>",
+  "configHash": "e6536991c4de3c2ff4b37ac385a12443841b744df77510276c72a5daa4fb5fe2",
+  "stateAfter": {
+    "state": "READY",
+    "modeId": "plan"
+  },
+  "error": {
+    "code": "VERIFY_FAILED",
+    "message": "effective tools differs after apply",
+    "field": "tools",
+    "expected": "bash,edit,find,grep,ls,read,write",
+    "actual": "find,grep,ls,read"
+  },
+  "rolledBack": true,
+  "at": "<at>"
+}

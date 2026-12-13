@@ -1,0 +1,122 @@
+[
+  {
+    "name": "minimal config with defaults",
+    "config": {
+      "schema": 1,
+      "defaultMode": "plan",
+      "restoreSessionMode": false,
+      "allowManualOverride": false,
+      "allowedProviders": null,
+      "deniedTools": [],
+      "providers": {},
+      "shortcuts": {
+        "openSelector": "alt+m",
+        "nextMode": "alt+n"
+      },
+      "cycleOrder": [
+        "plan"
+      ],
+      "modes": {
+        "plan": {
+          "label": "Plan",
+          "provider": "anthropic",
+          "modelId": "claude-opus-5-5",
+          "thinkingLevel": "high",
+          "tools": [
+            "read",
+            "grep",
+            "find",
+            "ls"
+          ]
+        }
+      }
+    },
+    "prompts": [],
+    "expectedHash": "0425d055c9561d9eead9b28b8e8cd34402e3f26d48a9bd309ba99419e352c003"
+  },
+  {
+    "name": "prompt file and non-ASCII instructions",
+    "config": {
+      "schema": 1,
+      "defaultMode": "plan",
+      "restoreSessionMode": false,
+      "allowManualOverride": false,
+      "allowedProviders": null,
+      "deniedTools": [],
+      "providers": {},
+      "shortcuts": {
+        "openSelector": "alt+m",
+        "nextMode": "alt+n"
+      },
+      "cycleOrder": [
+        "plan"
+      ],
+      "modes": {
+        "plan": {
+          "label": "Plan",
+          "provider": "anthropic",
+          "modelId": "claude-opus-5-5",
+          "thinkingLevel": "high",
+          "tools": [
+            "read",
+            "grep",
+            "find",
+            "ls"
+          ],
+          "promptFile": "prompts/plan.md",
+          "instructions": "Plan carefully — ünïcode"
+        }
+      }
+    },
+    "prompts": [
+      {
+        "path": "prompts/plan.md",
+        "sha256": "80614542d4900da6610a03c2d82694cb22e57e7b6b19bdfc5df6d96e8211dad7"
+      }
+    ],
+    "expectedHash": "83a23269362fdcf2b6c64dcaae4e56ab103506f10459d102045a9368cf3d5467"
+  },
+  {
+    "name": "providers pin, allowedProviders, null shortcut",
+    "config": {
+      "schema": 1,
+      "defaultMode": "plan",
+      "restoreSessionMode": false,
+      "allowManualOverride": false,
+      "allowedProviders": [
+        "anthropic",
+        "deepseek"
+      ],
+      "deniedTools": [],
+      "providers": {
+        "anthropic": {
+          "baseUrl": "https://api.anthropic.com",
+          "allowExtensionOverride": false
+        }
+      },
+      "shortcuts": {
+        "openSelector": null,
+        "nextMode": "alt+n"
+      },
+      "cycleOrder": [
+        "plan"
+      ],
+      "modes": {
+        "plan": {
+          "label": "Plan",
+          "provider": "anthropic",
+          "modelId": "claude-opus-5-5",
+          "thinkingLevel": "high",
+          "tools": [
+            "read",
+            "grep",
+            "find",
+            "ls"
+          ]
+        }
+      }
+    },
+    "prompts": [],
+    "expectedHash": "cdd38347ce33028e1a3b29ad7737dafa8c942a96df92948eaf1d6c90ff1f4a84"
+  }
+]

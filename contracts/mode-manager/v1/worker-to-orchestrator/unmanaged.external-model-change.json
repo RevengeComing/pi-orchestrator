@@ -1,0 +1,17 @@
+{
+  "protocol": 1,
+  "cause": "external_model_change",
+  "lastModeId": "plan",
+  "actual": {
+    "provider": "deepseek",
+    "modelId": "flash",
+    "thinkingLevel": "high"
+  },
+  "toolCeiling": [
+    "find",
+    "grep",
+    "ls",
+    "read"
+  ],
+  "at": "<at>"
+}

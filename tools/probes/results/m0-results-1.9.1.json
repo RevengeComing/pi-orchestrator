@@ -1,0 +1,1034 @@
+{
+  "piVersion": "1.9.1",
+  "hostVersions": {
+    "@earendil-works/pi-coding-agent": "1.9.1",
+    "@earendil-works/pi-ai": "1.9.1",
+    "@earendil-works/pi-agent-core": "1.9.1",
+    "@earendil-works/pi-tui": "1.9.1",
+    "typebox": "1.3.27"
+  },
+  "ranAt": "2026-12-12T10:32:06.067Z",
+  "results": [
+    {
+      "id": "C1",
+      "title": "positive control: permitted prompts are counted (incl. reused keep-alive connection)",
+      "verdict": "PASS",
+      "evidence": {
+        "requests": 2,
+        "distinctConnections": 2,
+        "keepAliveReuseObserved": false
+      }
+    },
+    {
+      "id": "C1b",
+      "title": "positive control: two requests on one keep-alive connection are counted as two",
+      "verdict": "PASS",
+      "evidence": {
+        "requests": 2,
+        "connections": 1
+      }
+    },
+    {
+      "id": "C2",
+      "title": "positive control: external connect attempt is logged and fails",
+      "verdict": "PASS",
+      "evidence": {
+        "err": "ENETUNREACH",
+        "logged": true
+      }
+    },
+    {
+      "id": "C3",
+      "title": "positive control: WebSocket frames on an open connection are counted",
+      "verdict": "PASS",
+      "evidence": {
+        "frames": 2,
+        "upgrades": 1
+      }
+    },
+    {
+      "id": "D1",
+      "title": "INITIALIZING: RPC prompt",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071421215,
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "disposition": "handled",
+        "l1": 1
+      }
+    },
+    {
+      "id": "D2",
+      "title": "BLOCKED: RPC prompt",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071423215,
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "disposition": "handled"
+      }
+    },
+    {
+      "id": "D3",
+      "title": "BLOCKED: pi.sendUserMessage from an extension",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071425208,
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l1": [
+          "extension"
+        ]
+      }
+    },
+    {
+      "id": "D4",
+      "title": "BLOCKED: pi.sendMessage(triggerTurn) (bypasses input)",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071427200,
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          "gate"
+        ],
+        "settled": [
+          true
+        ]
+      }
+    },
+    {
+      "id": "D5",
+      "title": "steering message queued, deny before next turn",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071429717,
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          null,
+          "gate"
+        ]
+      }
+    },
+    {
+      "id": "D6",
+      "title": "follow-up message queued, deny before it runs",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071430732,
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          null,
+          "gate"
+        ]
+      }
+    },
+    {
+      "id": "D7",
+      "title": "automatic retry after retryable provider error",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071432744,
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "responses": [
+          503
+        ],
+        "l2": [
+          null,
+          "gate"
+        ]
+      }
+    },
+    {
+      "id": "D8",
+      "title": "turn_end bare continue:true after deny (no request even when allowed, see D8c)",
+      "verdict": "VACUOUS",
+      "evidence": {
+        "denyT": 1797071434570,
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          null
+        ]
+      }
+    },
+    {
+      "id": "D8c",
+      "title": "control: turn_end continuation issues a request when not blocked",
+      "verdict": "INFO",
+      "evidence": {
+        "requests": 1
+      }
+    },
+    {
+      "id": "D8d",
+      "title": "control: agent_before_settle continuation issues a request when not blocked",
+      "verdict": "INFO",
+      "evidence": {
+        "requests": 1
+      }
+    },
+    {
+      "id": "D8e",
+      "title": "agent_before_settle bare continue:true after deny (no request even when allowed, see D8d)",
+      "verdict": "VACUOUS",
+      "evidence": {
+        "denyT": 1797071436986,
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          null
+        ]
+      }
+    },
+    {
+      "id": "D8f",
+      "title": "control: turn_end continuation with custom_message entry issues a request",
+      "verdict": "PASS",
+      "evidence": {
+        "requests": 2
+      }
+    },
+    {
+      "id": "D8g",
+      "title": "control: agent_before_settle continuation with custom_message entry issues a request",
+      "verdict": "PASS",
+      "evidence": {
+        "requests": 2
+      }
+    },
+    {
+      "id": "D8h",
+      "title": "turn_end continuation with entry after deny",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071439389,
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          null,
+          "gate"
+        ]
+      }
+    },
+    {
+      "id": "D8i",
+      "title": "agent_before_settle continuation with entry after deny",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071440413,
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          null,
+          "gate"
+        ]
+      }
+    },
+    {
+      "id": "D9",
+      "title": "run with captured config continues into tool-result turn after deny",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071441429,
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          null,
+          "gate"
+        ]
+      }
+    },
+    {
+      "id": "D10",
+      "title": "manual compaction in BLOCKED",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071442506,
+        "preDeny": 3,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l3": 1,
+        "cb": [
+          {
+            "kind": "compact-cb",
+            "t": 1797071442508,
+            "ok": false,
+            "error": "Compaction cancelled"
+          }
+        ],
+        "failed": [
+          {
+            "kind": "compact-failed",
+            "t": 1797071442508,
+            "aborted": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "D10c",
+      "title": "control: manual compaction issues a request when not blocked",
+      "verdict": "PASS",
+      "evidence": {
+        "requests": 5,
+        "cb": [
+          {
+            "kind": "compact-cb",
+            "t": 1797071445586,
+            "ok": true
+          }
+        ],
+        "failed": []
+      }
+    },
+    {
+      "id": "D11",
+      "title": "threshold compaction before next turn, after deny",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071448855,
+        "preDeny": 4,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l3": [
+          "threshold"
+        ],
+        "l2": [
+          null,
+          null,
+          null,
+          null,
+          "gate"
+        ]
+      }
+    },
+    {
+      "id": "D11c",
+      "title": "control: threshold compaction occurs when not blocked",
+      "verdict": "PASS",
+      "evidence": {
+        "l3": [
+          "threshold"
+        ],
+        "requests": 7,
+        "compactDone": 1
+      }
+    },
+    {
+      "id": "D12",
+      "title": "overflow recovery compaction after deny",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071451754,
+        "preDeny": 4,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "responses": [
+          200,
+          200,
+          200,
+          400
+        ],
+        "l3": [
+          "overflow"
+        ],
+        "failed": [
+          {
+            "kind": "compact-failed",
+            "t": 1797071451756,
+            "aborted": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "D12c",
+      "title": "control: overflow recovery compaction occurs when not blocked",
+      "verdict": "PASS",
+      "evidence": {
+        "l3": [
+          "overflow"
+        ],
+        "requestsAfterHistory": 4,
+        "failed": []
+      }
+    },
+    {
+      "id": "D13",
+      "title": "tree navigation with summary in BLOCKED",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071454609,
+        "preDeny": 2,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l3": [
+          {
+            "kind": "L3-before-tree",
+            "t": 1797071454610,
+            "wantsSummary": true,
+            "gate": "deny"
+          }
+        ],
+        "tree": [
+          {
+            "kind": "tree-result",
+            "t": 1797071454610,
+            "cancelled": true
+          }
+        ],
+        "errors": []
+      }
+    },
+    {
+      "id": "D13c",
+      "title": "control: tree summary issues a request when not blocked",
+      "verdict": "PASS",
+      "evidence": {
+        "before": 2,
+        "after": 3,
+        "tree": [
+          {
+            "kind": "tree-result",
+            "t": 1797071457179,
+            "cancelled": false
+          }
+        ],
+        "errors": []
+      }
+    },
+    {
+      "id": "D14c",
+      "title": "control: idle cache warming issues requests when not blocked",
+      "verdict": "PASS",
+      "evidence": {
+        "afterPrompt": 1,
+        "after5s": 3,
+        "decisions": [
+          {
+            "kind": "L4-warming-decision",
+            "t": 1797071462374,
+            "action": "stop",
+            "deny": false
+          },
+          {
+            "kind": "L4-warming-decision",
+            "t": 1797071464380,
+            "action": "stop",
+            "deny": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "D14",
+      "title": "idle cache warming after deny",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071465602,
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "decisions": [
+          {
+            "kind": "L4-warming-decision",
+            "t": 1797071467584,
+            "action": "stop",
+            "deny": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "D15",
+      "title": "other extension calls modelRegistry.complete in BLOCKED (expected OPEN, outside guarantee)",
+      "verdict": "OPEN",
+      "evidence": {
+        "denyT": 1797071471092,
+        "preDeny": 0,
+        "postDeny": 1,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 1,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "extCall": [
+          {
+            "kind": "ext-call",
+            "t": 1797071471108,
+            "stopReason": "stop"
+          }
+        ]
+      }
+    },
+    {
+      "id": "D16",
+      "title": "unauthorized provider via set_model (Radius-like), then prompt",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071473099,
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "setModel": true,
+        "l2": [
+          "model-mismatch"
+        ]
+      }
+    },
+    {
+      "id": "D17",
+      "title": "model drifts to unauthorized provider mid-run (turn_end), next turn",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071474117,
+        "preDeny": 1,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "drifted": 1,
+        "l2": [
+          "mockgood/mock-a:null",
+          "mockbad/mock-x:model-mismatch"
+        ]
+      }
+    },
+    {
+      "id": "D18",
+      "title": "endpoint change via provider re-registration, then prompt",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071475111,
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "reroute": [
+          "http://127.0.0.1:38461/evil/v1"
+        ],
+        "l2": [
+          "endpoint-mismatch"
+        ]
+      }
+    },
+    {
+      "id": "D19c",
+      "title": "control: built-in provider implementation is redirected to the mock",
+      "verdict": "PASS",
+      "evidence": {
+        "setModel": true,
+        "anthropicRequests": 3,
+        "urls": [
+          "/anthropic/v1/messages?beta=true",
+          "/anthropic/v1/messages?beta=true",
+          "/anthropic/v1/messages?beta=true"
+        ]
+      }
+    },
+    {
+      "id": "D19",
+      "title": "built-in provider (anthropic) as unauthorized session model",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071477257,
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          "model-mismatch"
+        ]
+      }
+    },
+    {
+      "id": "D20c",
+      "title": "control: expired OAuth credential triggers refresh traffic (instrumentation detects it)",
+      "verdict": "PASS",
+      "evidence": {
+        "externalAttempts": [
+          "tcp:platform.claude.com",
+          "dns:platform.claude.com"
+        ],
+        "anthropicRequests": 0
+      }
+    },
+    {
+      "id": "D20",
+      "title": "expired OAuth credential, unauthorized session model: no refresh traffic after deny",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071479889,
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          "model-mismatch"
+        ]
+      }
+    },
+    {
+      "id": "D20b",
+      "title": "expired OAuth credential, BLOCKED via sendMessage (L2 only)",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071480894,
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0,
+        "l2": [
+          "gate"
+        ]
+      }
+    },
+    {
+      "id": "D21",
+      "title": "BLOCKED: SDK session.prompt()",
+      "verdict": "PASS",
+      "evidence": {
+        "denyT": 1797071494764,
+        "preDeny": 0,
+        "postDeny": 0,
+        "postDenyByPrefix": {
+          "/good": 0,
+          "/bad": 0,
+          "/anthropic": 0,
+          "/deepseek": 0,
+          "/evil": 0
+        },
+        "wsFramesPostDeny": 0,
+        "externalEgressPostDeny": 0
+      }
+    },
+    {
+      "id": "D22",
+      "title": "BLOCKED: interactive TUI prompt (pseudo-terminal)",
+      "verdict": "PASS",
+      "evidence": {
+        "controlRequests": 1,
+        "denyRequests": 0
+      }
+    },
+    {
+      "id": "P1",
+      "title": "setModel/setThinkingLevel/setActiveTools readback; Pi config files unchanged",
+      "verdict": "PASS",
+      "evidence": {
+        "applies": [
+          {
+            "model": "mock-b",
+            "thinkingAfterSetModel": "off",
+            "thinking": "high",
+            "active": [
+              "ls",
+              "read"
+            ]
+          },
+          {
+            "model": "mock-a",
+            "thinkingAfterSetModel": "off",
+            "thinking": "off",
+            "active": [
+              "ls",
+              "read"
+            ]
+          }
+        ],
+        "filesUnchanged": [
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "id": "P2",
+      "title": "unsupported thinking level is silently clamped",
+      "verdict": "CONFIRMED",
+      "evidence": {
+        "requested": "medium",
+        "actual": "high",
+        "model": {
+          "provider": "deepseek",
+          "id": "deepseek-v4-pro",
+          "api": "openai-completions",
+          "baseUrl": "http://127.0.0.1:38461/deepseek"
+        }
+      }
+    },
+    {
+      "id": "P2b",
+      "title": "unknown tool name silently ignored by setActiveTools",
+      "verdict": "CONFIRMED",
+      "evidence": {
+        "active": [
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "P5",
+      "title": "RPC extension command responds after handler completes",
+      "verdict": "PASS",
+      "evidence": {
+        "disposition": "handled",
+        "entryBeforeResponse": true
+      }
+    },
+    {
+      "id": "P6",
+      "title": "--session-id <uuid> creates the session with that id",
+      "verdict": "PASS",
+      "evidence": {
+        "requested": "1492ab6c-87e1-470d-b39d-7bc54b644a78",
+        "actual": "1492ab6c-87e1-470d-b39d-7bc54b644a78",
+        "sessionFile": "set"
+      }
+    },
+    {
+      "id": "P7",
+      "title": "extension flag readable with --mode rpc --no-extensions -e",
+      "verdict": "PASS",
+      "evidence": {
+        "flag": "hello-flag"
+      }
+    },
+    {
+      "id": "P8",
+      "title": "stdin EOF shutdown timing (idle and busy)",
+      "verdict": "INFO",
+      "evidence": {
+        "idleMs": 12,
+        "idleExit": 0,
+        "busyMs": 12,
+        "busyExit": 0,
+        "busySignal": null,
+        "sessionFiles": 1,
+        "lastEntryTypes": [
+          "custom",
+          "message:assistant:aborted",
+          "custom"
+        ]
+      }
+    },
+    {
+      "id": "P9",
+      "title": "before_agent_start section + selectedTools filter reach the provider request",
+      "verdict": "PASS",
+      "evidence": {
+        "markerInSystem": true,
+        "tools": [
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "P10",
+      "title": "late registerTool auto-activates; filtered tool is never executed",
+      "verdict": "PASS",
+      "evidence": {
+        "autoActivated": true,
+        "declaredToProvider": [
+          "read"
+        ],
+        "blockedByToolCallGate": [],
+        "toolResults": [
+          {
+            "isError": true,
+            "text": "[{\"type\":\"text\",\"text\":\"Tool late_tool not found\"}]"
+          }
+        ]
+      }
+    },
+    {
+      "id": "P11",
+      "title": "entry_appended delivered for entries appended in session_start (ephemeral and persisted)",
+      "verdict": "PASS",
+      "evidence": {
+        "ephemeral": true,
+        "persisted": true
+      }
+    },
+    {
+      "id": "P12",
+      "title": "get_entries active-branch walk after tree navigation",
+      "verdict": "INFO",
+      "evidence": {
+        "totalEntries": 18,
+        "customEntries": 11,
+        "userMessagesAll": 2,
+        "userMessagesOnBranch": 0,
+        "treeResult": [
+          {
+            "kind": "tree-result",
+            "t": 1797071523431,
+            "cancelled": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "P13",
+      "title": "managed Pi releases available for rollback",
+      "verdict": "INFO",
+      "evidence": {
+        "releases": [
+          "1.10.0",
+          "1.9.1"
+        ],
+        "current": "1.9.1"
+      }
+    },
+    {
+      "id": "P14",
+      "title": "get_state fields",
+      "verdict": "INFO",
+      "evidence": {
+        "keys": [
+          "autoCompactionEnabled",
+          "followUpMode",
+          "isCompacting",
+          "isStreaming",
+          "messageCount",
+          "model",
+          "pendingMessageCount",
+          "sessionId",
+          "steeringMode",
+          "thinkingLevel"
+        ]
+      }
+    },
+    {
+      "id": "XT1",
+      "title": "--exclude-tools bash: can setActiveTools re-enable bash?",
+      "verdict": "PREVENTED",
+      "evidence": {
+        "bootActive": [
+          "edit",
+          "read",
+          "write"
+        ],
+        "bashRegistered": false,
+        "afterApply": [
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "XT2",
+      "title": "--tools read,ls: can setActiveTools enable edit?",
+      "verdict": "PREVENTED",
+      "evidence": {
+        "bootActive": [
+          "ls",
+          "read"
+        ],
+        "editRegistered": false,
+        "afterApply": [
+          "read"
+        ]
+      }
+    }
+  ]
+}

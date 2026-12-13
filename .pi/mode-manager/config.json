@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "defaultMode": "plan",
+  "restoreSessionMode": true,
+  "allowManualOverride": false,
+  "allowedProviders": ["anthropic", "deepseek", "openai-codex"],
+  "shortcuts": { "openSelector": "alt+m", "nextMode": "alt+n" },
+  "cycleOrder": ["plan", "build", "test", "review"],
+  "modes": {
+    "plan": {
+      "label": "Plan",
+      "description": "Read-only analysis and planning (Claude Opus 5.5)",
+      "provider": "anthropic",
+      "modelId": "claude-opus-5-5",
+      "thinkingLevel": "high",
+      "promptFile": "prompts/plan.md",
+      "tools": ["read", "grep", "find", "ls"],
+      "color": "accent"
+    },
+    "build": {
+      "label": "Build",
+      "description": "Implementation (Claude Opus 5.5)",
+      "provider": "anthropic",
+      "modelId": "claude-opus-5-5",
+      "thinkingLevel": "medium",
+      "promptFile": "prompts/build.md",
+      "tools": ["read", "grep", "find", "ls", "edit", "write", "bash"],
+      "color": "success"
+    },
+    "test": {
+      "label": "Test",
+      "description": "Write and run tests (DeepSeek Flash)",
+      "provider": "deepseek",
+      "modelId": "deepseek-flash",
+      "thinkingLevel": "high",
+      "promptFile": "prompts/test.md",
+      "tools": ["read", "grep", "find", "ls", "edit", "write", "bash"],
+      "color": "warning"
+    },
+    "review": {
+      "label": "Review",
+      "description": "Read-only code review (GPT-6.3 Astra via openai-codex)",
+      "provider": "openai-codex",
+      "modelId": "gpt-6.3-astra",
+      "thinkingLevel": "high",
+      "promptFile": "prompts/review.md",
+      "tools": ["read", "grep", "find", "ls"],
+      "optionalTools": ["git_diff"],
+      "color": "error"
+    }
+  }
+}

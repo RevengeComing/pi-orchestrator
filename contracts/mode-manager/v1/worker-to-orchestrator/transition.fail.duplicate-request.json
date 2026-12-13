@@ -1,0 +1,21 @@
+{
+  "protocol": 1,
+  "instanceId": "AAAAAAAAAAAAAAAAAAAAAA",
+  "ok": false,
+  "modeId": "build",
+  "previousModeId": "build",
+  "reason": "rpc",
+  "requestToken": "t4.0",
+  "commitToken": "<commitToken>",
+  "configHash": "e6536991c4de3c2ff4b37ac385a12443841b744df77510276c72a5daa4fb5fe2",
+  "stateAfter": {
+    "state": "READY",
+    "modeId": "build"
+  },
+  "error": {
+    "code": "DUPLICATE_REQUEST",
+    "message": "request token t4.0 was already used",
+    "originalEntryId": "<entryId>"
+  },
+  "at": "<at>"
+}

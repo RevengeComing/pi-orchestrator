@@ -1,0 +1,18 @@
+{
+  "description": "Worker start arguments produced by the orchestrator (ADR-0003 §2, ADR-0004 §3.2). Consumed by pi-mode-manager flags.",
+  "argv": [
+    "--mode", "rpc",
+    "--session-id", "0b5e1f4c-7a2d-4c3e-9f10-2a6b8c9d0e1f",
+    "--no-extensions",
+    "-e", "/abs/path/packages/mode-manager",
+    "-e", "/abs/path/packages/orchestrator",
+    "--mode-protocol", "1",
+    "--mode-instance", "Zm9vYmFyYmF6cXV4MTIzND",
+    "--mode-config", "/home/user/.pi/agent/mode-manager.json",
+    "--agent-mode", "build",
+    "--mode-strict",
+    "--mode-deny-tools", "web_fetch",
+    "--no-approve",
+    "--no-context-files"
+  ]
+}

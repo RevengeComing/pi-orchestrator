@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "defaultMode": "plan",
+  "restoreSessionMode": false,
+  "allowManualOverride": false,
+  "allowedProviders": ["anthropic", "deepseek", "openai-codex"],
+  "shortcuts": { "openSelector": "alt+m", "nextMode": "alt+n" },
+  "cycleOrder": ["plan", "build", "test", "review", "debug", "explore"],
+  "modes": {
+    "plan": {
+      "label": "Planning",
+      "description": "Read-only analysis and planning",
+      "provider": "anthropic",
+      "modelId": "claude-opus-5-5",
+      "thinkingLevel": "high",
+      "promptFile": "prompts/plan.md",
+      "tools": ["read", "grep", "find", "ls"],
+      "optionalTools": ["orch_submit"],
+      "color": "accent"
+    },
+    "build": {
+      "label": "Implementation",
+      "provider": "deepseek",
+      "modelId": "deepseek-v4-pro",
+      "thinkingLevel": "high",
+      "promptFile": "prompts/build.md",
+      "tools": ["read", "grep", "find", "ls", "edit", "write", "bash"],
+      "optionalTools": ["orch_submit"],
+      "color": "success"
+    },
+    "test": {
+      "label": "Testing",
+      "provider": "deepseek",
+      "modelId": "deepseek-v4-pro",
+      "thinkingLevel": "high",
+      "promptFile": "prompts/test.md",
+      "tools": ["read", "grep", "find", "ls", "edit", "write", "bash"],
+      "optionalTools": ["orch_submit"],
+      "color": "warning"
+    },
+    "review": {
+      "label": "Code Review",
+      "provider": "anthropic",
+      "modelId": "claude-opus-5-5",
+      "thinkingLevel": "high",
+      "promptFile": "prompts/review.md",
+      "tools": ["read", "grep", "find", "ls"],
+      "optionalTools": ["git_diff", "orch_submit"],
+      "color": "accent"
+    },
+    "debug": {
+      "label": "Debug",
+      "provider": "openai-codex",
+      "modelId": "gpt-6.1-sol",
+      "thinkingLevel": "high",
+      "tools": ["read", "grep", "find", "ls", "bash"],
+      "optionalTools": ["orch_submit"],
+      "color": "error"
+    },
+    "explore": {
+      "label": "Explore",
+      "provider": "deepseek",
+      "modelId": "deepseek-flash",
+      "thinkingLevel": "low",
+      "tools": ["read", "grep", "find", "ls"],
+      "color": "muted"
+    }
+  }
+}

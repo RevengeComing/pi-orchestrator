@@ -1,0 +1,11 @@
+{
+  "protocol": 1,
+  "modeId": "plan",
+  "extra": [
+    "late_tool"
+  ],
+  "missing": [
+    "grep"
+  ],
+  "at": "<at>"
+}

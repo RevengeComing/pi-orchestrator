@@ -1,0 +1,26 @@
+{
+  "name": "pi-engineering-harness",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:integration": "node tools/probes/run-m1.mjs --json tools/probes/results/m1-results.json",
+    "probes": "node tools/probes/run-m0.mjs --json tools/probes/results/m0-results.json",
+    "check-host-pins": "node tools/check-host-pins.mjs",
+    "pi:modes": "pi -e ./packages/mode-manager --mode-config ./.pi/mode-manager/config.json"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0",
+    "typebox": "1.3.27",
+    "@types/node": "22.19.1",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}

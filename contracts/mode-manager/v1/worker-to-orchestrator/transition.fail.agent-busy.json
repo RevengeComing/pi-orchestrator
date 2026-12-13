@@ -1,0 +1,20 @@
+{
+  "protocol": 1,
+  "instanceId": "AAAAAAAAAAAAAAAAAAAAAA",
+  "ok": false,
+  "modeId": "build",
+  "previousModeId": "plan",
+  "reason": "rpc",
+  "requestToken": "t1.0",
+  "commitToken": "<commitToken>",
+  "configHash": "e6536991c4de3c2ff4b37ac385a12443841b744df77510276c72a5daa4fb5fe2",
+  "stateAfter": {
+    "state": "READY",
+    "modeId": "plan"
+  },
+  "error": {
+    "code": "AGENT_BUSY",
+    "message": "the agent is not idle (run, retry, queued messages, or compaction in progress)"
+  },
+  "at": "<at>"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "pi-mode-manager",
+  "version": "0.1.0",
+  "description": "Configuration-driven engineering modes for Pi with exact model resolution and fail-closed enforcement",
+  "type": "module",
+  "keywords": ["pi-package"],
+  "license": "MIT",
+  "pi": {
+    "extensions": ["./src/index.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-ai": "*",
+    "typebox": "*"
+  },
+  "files": ["src", "schema", "README.md"]
+}
