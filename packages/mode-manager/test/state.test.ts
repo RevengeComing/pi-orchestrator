@@ -8,6 +8,7 @@ import {
 	type ManagerState,
 	RECOVERABLE_BY_MODE_COMMAND,
 	reduce,
+	reloadPermitted,
 	runtimeIdle,
 } from "../src/state.ts";
 
@@ -117,5 +118,28 @@ describe("guards", () => {
 			expect(RECOVERABLE_BY_MODE_COMMAND.has(code)).toBe(false);
 			expect(canRecover({ s: "BLOCKED", code, message: "", remedy: "" }, probe(true))).toBe(false);
 		}
+	});
+});
+
+describe("restart-required BLOCKED states are absorbing (ADR-0002 §3.3; second review, finding 1)", () => {
+	for (const code of ["PI_UNSUPPORTED", "PI_CAPABILITY_MISSING", "PROTOCOL_UNSUPPORTED"] as const) {
+		const st: ManagerState = { s: "BLOCKED", code, message: "m", remedy: "restart" };
+		for (const [eName, ev] of Object.entries(events)) {
+			it(`BLOCKED(${code}) + ${eName} → reject`, () => {
+				const r = reduce(st, ev);
+				expect(r.ok).toBe(false);
+				expect(r.state).toBe(st);
+			});
+		}
+		it(`/mode reload is not permitted in BLOCKED(${code})`, () => {
+			const r = reloadPermitted(st);
+			expect(r.ok === false && r.message).toContain("restart Pi");
+		});
+	}
+
+	it("/mode reload permission per state (ADR-0002 §3.2)", () => {
+		const allowed = Object.fromEntries(Object.entries(states).map(([n, st]) => [n, reloadPermitted(st).ok]));
+		expect(allowed).toEqual({ DISABLED: false, INITIALIZING: false, READY: true, TRANSITIONING: false, RUNNING: true, BLOCKED: true });
+		expect(reloadPermitted({ s: "BLOCKED", code: "CONFIG_INVALID", message: "", remedy: "" }).ok).toBe(true);
 	});
 });

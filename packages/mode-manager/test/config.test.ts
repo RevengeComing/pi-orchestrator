@@ -35,9 +35,14 @@ describe("config loading", () => {
 	});
 
 	it("location precedence: flag, env, agent dir", () => {
-		expect(locateConfig("/a.json", "/b.json", "/agent")).toEqual({ path: "/a.json", explicit: true });
-		expect(locateConfig(undefined, "/b.json", "/agent")).toEqual({ path: "/b.json", explicit: true });
-		expect(locateConfig(undefined, undefined, "/agent")).toEqual({ path: "/agent/mode-manager.json", explicit: false });
+		expect(locateConfig({ flagPath: "/a.json", envPath: "/b.json", agentDir: "/agent" })).toEqual({ path: "/a.json", explicit: true, source: "flag" });
+		expect(locateConfig({ envPath: "/b.json", agentDir: "/agent" })).toEqual({ path: "/b.json", explicit: true, source: "env" });
+		expect(locateConfig({ agentDir: "/agent" })).toEqual({
+			path: "/agent/mode-manager.json",
+			explicit: false,
+			source: "agent",
+			searched: ["/agent/mode-manager.json"],
+		});
 	});
 
 	it("rejects unknown properties, missing tools, unknown thinking levels", () => {

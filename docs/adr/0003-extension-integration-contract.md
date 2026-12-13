@@ -311,6 +311,11 @@ acquire worker ownership (fail fast if held: task stays queued)
 
 - The orchestrator always passes `--mode-config <path>`, so the worker reads exactly the file the orchestrator
   validated. The orchestrator never writes that file or any worker configuration.
+- (Amendment 2026-12-13.) The mode manager never consults a project-local configuration
+  (`<cwd>/.pi/mode-manager/config.json`, spec §5.2) in strict or orchestrated sessions (`--mode-strict` or any
+  `--mode-protocol`). Without `--mode-config` such a worker uses `$PI_MODE_MANAGER_CONFIG` if set, else
+  `<agentDir>/mode-manager.json`; if neither exists it is `BLOCKED(CONFIG_INVALID)`. Project-local discovery errors
+  never affect it. The wire protocol is unchanged.
 - The orchestrator computes the config hash with the algorithm of ADR-0002 §8. The algorithm is part of the
   contract and covered by shared fixtures (`contracts/mode-manager/v1/config-hash/`: inputs and expected hash),
   tested in both packages.

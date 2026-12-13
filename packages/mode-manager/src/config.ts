@@ -2,9 +2,9 @@
  * Mode configuration: schema, loading, static validation, hashing (spec §5.2–§5.3, ADR-0002 §8).
  * The configuration file is never written by this extension.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Static, Type } from "typebox";
 import { canonicalJson, sha256Hex } from "./hash.ts";
 import { MODE_ID_RE, RESERVED_MODE_IDS, schemaErrors } from "./protocol.ts";
@@ -143,20 +143,151 @@ export function expandHome(p: string): string {
 	return p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p;
 }
 
+export type ConfigSource = "flag" | "env" | "project" | "agent";
+
+/** A project-local config that exists but is not used, and why (spec §5.2). */
+export interface IgnoredProject {
+	path: string;
+	code: "PROJECT_UNTRUSTED" | "PROJECT_NOT_IN_STRICT";
+	detail: string;
+}
+
 export interface ConfigLocation {
 	path: string;
 	explicit: boolean;
+	source?: ConfigSource;
+	/** Project configs only: canonical directory that the config and its prompt files must resolve inside. */
+	containmentRoot?: string;
+	/** Project configs only: why the containment root could not be canonicalized (⇒ CONFIG_UNREADABLE). */
+	containmentError?: string;
+	ignoredProject?: IgnoredProject;
+	/** Default locations that were considered (for the DISABLED notice). */
+	searched?: string[];
 }
 
-/** Precedence: --mode-config flag, $PI_MODE_MANAGER_CONFIG, <agentDir>/mode-manager.json (spec §5.2). */
-export function locateConfig(flagPath: string | undefined, envPath: string | undefined, agentDir: string): ConfigLocation {
-	if (flagPath && flagPath.trim()) return { path: resolve(expandHome(flagPath.trim())), explicit: true };
-	if (envPath && envPath.trim()) return { path: resolve(expandHome(envPath.trim())), explicit: true };
-	return { path: join(agentDir, "mode-manager.json"), explicit: false };
+export type ProjectDecision = { allowed: true } | { allowed: false; code: IgnoredProject["code"]; detail: string };
+
+export interface LocateInput {
+	flagPath?: string;
+	envPath?: string;
+	agentDir: string;
+	/** Working directory for project-local discovery; omitted ⇒ no project lookup. */
+	cwd?: string;
+	/** Consulted only when the project config exists. */
+	projectAllowed?: () => ProjectDecision;
+}
+
+export const PROJECT_CONFIG_DIR = join(".pi", "mode-manager");
+export const PROJECT_CONFIG_FILE = join(PROJECT_CONFIG_DIR, "config.json");
+
+/** Only ENOENT/ENOTDIR are genuine absence; any other error means "something is there but not accessible". */
+function isAbsence(e: unknown): boolean {
+	const code = (e as NodeJS.ErrnoException)?.code;
+	return code === "ENOENT" || code === "ENOTDIR";
+}
+
+/** Whether a directory entry exists at `p` (not followed). Inaccessible (EACCES, ELOOP, …) counts as present. */
+function present(p: string): boolean {
+	try {
+		lstatSync(p); // a dangling symlink counts as present (and is then rejected), never as absent
+		return true;
+	} catch (e) {
+		return !isAbsence(e);
+	}
+}
+
+/**
+ * Precedence (spec §5.2): --mode-config flag, $PI_MODE_MANAGER_CONFIG, <cwd>/.pi/mode-manager/config.json (only when
+ * `projectAllowed` allows it; cwd only, no parent traversal), <agentDir>/mode-manager.json.
+ */
+export function locateConfig(input: LocateInput): ConfigLocation {
+	const { flagPath, envPath, agentDir, cwd } = input;
+	if (flagPath && flagPath.trim()) return { path: resolve(expandHome(flagPath.trim())), explicit: true, source: "flag" };
+	if (envPath && envPath.trim()) return { path: resolve(expandHome(envPath.trim())), explicit: true, source: "env" };
+	const agentPath = join(agentDir, "mode-manager.json");
+	if (cwd === undefined) return { path: agentPath, explicit: false, source: "agent", searched: [agentPath] };
+	const projectPath = join(resolve(cwd), PROJECT_CONFIG_FILE);
+	const searched = [projectPath, agentPath];
+	if (!present(projectPath)) return { path: agentPath, explicit: false, source: "agent", searched };
+	const decision = input.projectAllowed
+		? input.projectAllowed()
+		: { allowed: false as const, code: "PROJECT_UNTRUSTED" as const, detail: "no trust decision available" };
+	if (!decision.allowed) {
+		return {
+			path: agentPath,
+			explicit: false,
+			source: "agent",
+			searched,
+			ignoredProject: { path: projectPath, code: decision.code, detail: decision.detail },
+		};
+	}
+	let root: string;
+	try {
+		root = join(realpathSync(resolve(cwd)), PROJECT_CONFIG_DIR); // canonical containment root; no lexical fallback
+	} catch (e) {
+		return {
+			path: projectPath,
+			explicit: false,
+			source: "project",
+			containmentError: `cannot canonicalize the project directory ${resolve(cwd)}: ${(e as Error).message}`,
+			searched,
+		};
+	}
+	return { path: projectPath, explicit: false, source: "project", containmentRoot: root, searched };
+}
+
+/** Canonical path of `p` if it resolves (realpath) strictly inside `root`. */
+export function containedRealpath(
+	p: string,
+	root: string,
+): { ok: true; real: string } | { ok: false; kind: "unresolvable" | "outside"; message: string } {
+	let real: string;
+	try {
+		real = realpathSync(p);
+	} catch (e) {
+		return { ok: false, kind: "unresolvable", message: `cannot resolve ${p}: ${(e as Error).message}` };
+	}
+	const rel = relative(root, real);
+	if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+		return { ok: false, kind: "outside", message: `${p} resolves to ${real}, outside ${root}` };
+	}
+	return { ok: true, real };
 }
 
 export function loadConfig(loc: ConfigLocation): ConfigLoadResult {
-	if (!existsSync(loc.path)) {
+	let readPath = loc.path;
+	const unreadable = (message: string): ConfigLoadResult => ({
+		status: "invalid",
+		path: loc.path,
+		explicit: loc.explicit,
+		errors: [{ level: "error", code: "CONFIG_UNREADABLE", message }],
+	});
+	if (loc.containmentError) return unreadable(loc.containmentError);
+	if (loc.containmentRoot) {
+		const c = containedRealpath(loc.path, loc.containmentRoot);
+		if (!c.ok) {
+			return {
+				status: "invalid",
+				path: loc.path,
+				explicit: loc.explicit,
+				errors: [
+					c.kind === "outside"
+						? { level: "error", code: "CONFIG_OUTSIDE_PROJECT", message: `project mode config must resolve inside ${loc.containmentRoot}: ${c.message}` }
+						: { level: "error", code: "CONFIG_UNREADABLE", message: c.message },
+				],
+			};
+		}
+		readPath = c.real;
+	}
+	let absent = false;
+	try {
+		statSync(readPath); // follows symlinks
+	} catch (e) {
+		// Only genuine absence counts; a dangling link, a loop or an inaccessible path is unreadable configuration.
+		if (present(readPath)) return unreadable(`cannot access ${loc.path}: ${(e as Error).message}`);
+		absent = true;
+	}
+	if (absent) {
 		if (!loc.explicit) return { status: "absent", path: loc.path };
 		return {
 			status: "invalid",
@@ -173,7 +304,7 @@ export function loadConfig(loc: ConfigLocation): ConfigLoadResult {
 	}
 	let text: string;
 	try {
-		text = readFileSync(loc.path, "utf8");
+		text = readFileSync(readPath, "utf8");
 	} catch (e) {
 		return {
 			status: "invalid",
@@ -240,11 +371,29 @@ export function validateConfig(raw: unknown, loc: ConfigLocation): ConfigLoadRes
 		let promptText = "";
 		if (m.promptFile) {
 			const p = isAbsolute(m.promptFile) ? m.promptFile : resolve(dir, m.promptFile);
+			let readP = p;
+			if (loc.containmentRoot) {
+				const c = containedRealpath(p, loc.containmentRoot);
+				if (!c.ok) {
+					errors.push(
+						c.kind === "outside"
+							? {
+									level: "error",
+									code: "PROMPT_FILE_OUTSIDE_PROJECT",
+									modeId: id,
+									message: `promptFile ${m.promptFile} of a project config must resolve inside ${loc.containmentRoot}: ${c.message}`,
+								}
+							: { level: "error", code: "PROMPT_FILE_INVALID", modeId: id, message: `promptFile ${m.promptFile}: ${c.message}` },
+					);
+					continue;
+				}
+				readP = c.real;
+			}
 			try {
-				const st = statSync(p);
+				const st = statSync(readP);
 				if (!st.isFile()) throw new Error("not a regular file");
 				if (st.size > MAX_PROMPT_BYTES) throw new Error(`larger than ${MAX_PROMPT_BYTES} bytes`);
-				const buf = readFileSync(p);
+				const buf = readFileSync(readP);
 				promptText = new TextDecoder("utf-8", { fatal: true }).decode(buf);
 				promptHashes.push({ path: relative(dir, p), sha256: sha256Hex(buf) });
 			} catch (e) {

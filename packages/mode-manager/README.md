@@ -50,6 +50,20 @@ vim ~/.pi/agent/mode-manager.json
 Prompt files are resolved relative to the configuration file (`prompts/plan.md` →
 `~/.pi/agent/prompts/plan.md`).
 
+Lookup order: `--mode-config`, `PI_MODE_MANAGER_CONFIG`, the project config `<cwd>/.pi/mode-manager/config.json`,
+`~/.pi/agent/mode-manager.json`. The project config:
+
+- is looked up in the working directory only (not in parent directories);
+- is used only for an **explicitly trusted** project: save a trust decision with `/trust` (then restart Pi), or start
+  Pi with `--approve` (as Pi itself parses it: `--name --approve` names the session and does not approve). Pi trusts folders without Pi settings or extensions automatically; that implicit trust is not
+  enough. An untrusted project config is ignored with a notice, and `/mode status` shows it;
+- and all its `promptFile`s must stay inside `.pi/mode-manager/` (checked after resolving symlinks);
+- is never used with `--mode-strict` or `--mode-protocol` (orchestrated workers always get `--mode-config`);
+- if invalid, blocks the session (`CONFIG_INVALID`) instead of falling back to the global file.
+
+A configuration file that exists but cannot be read (permission denied, symlink loop, dangling symlink) blocks the
+session (`CONFIG_INVALID`) at every location; only a genuinely missing file lets the lookup continue.
+
 Rules worth knowing:
 
 - `thinkingLevel` must be supported by the model (for example `deepseek-v4-pro` supports only `off`, `high`, `max`).
@@ -60,7 +74,11 @@ Rules worth knowing:
   label and no tool widening.
 - An explicitly configured path that does not exist is an error, never a fallback. Without any configuration file
   (and without `--mode-strict` or `--mode-protocol`) the extension is `DISABLED` and makes no guarantees.
-- Shortcut changes require Pi's `/reload`; `/mode reload` reloads modes, prompts and policies.
+- `/mode reload` reloads modes, prompts and policies. Any change re-applies the active mode (verified); if that
+  fails, the previous configuration stays active, unless it is a project config that is no longer trusted (then the
+  session is `BLOCKED`). In `DISABLED` (no configuration at startup) `/mode reload` is refused: run Pi's `/reload`.
+- Shortcut changes require Pi's `/reload`. After Pi's `/reload`
+  to a configuration without any shortcut, Pi may keep consuming the previously bound key (it has no effect).
 
 ## Use
 

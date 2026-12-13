@@ -85,6 +85,23 @@ boundary.
     context files can be enabled for an untrusted repository, or disabled for a trusted one, without changing
     trust.
 - Context files are untrusted input even when enabled.
+- **Amendment 2026-12-13 (project-local mode configuration).** pi-mode-manager may read
+  `<cwd>/.pi/mode-manager/config.json` (spec §5.2). That file selects providers, models and policy, so it is a
+  repository resource and must not be taken from an unapproved repository:
+  - Pi grants trust **implicitly** to directories without Pi trust-requiring resources (verified in Pi 1.9.1 and
+    1.10.0: `trustStore.get(cwd) ?? !hasTrustRequiringProjectResources(cwd)`), and `.pi/mode-manager/` is not such a
+    resource. `ctx.isProjectTrusted()` alone is therefore not evidence of approval.
+  - The project config is used only with `ctx.isProjectTrusted()` **and** an explicit approval: a saved affirmative
+    decision in Pi's trust store (`/trust`, nearest entry) or `--approve`/`-a` as parsed by Pi's own `parseArgs`
+    (an option value such as `--name --approve` is not approval; ambiguous command lines never grant trust).
+    Session-only trust is not accepted until its provenance is observable through Pi's API.
+  - The config and its prompt files must resolve (realpath) inside `<cwd>/.pi/mode-manager/`; failed
+    canonicalization or an inaccessible entry blocks instead of falling back.
+  - Project activation (including manual recovery) and restoration require a fresh authorized lookup selecting
+    the same project path. Deletion, source switching, missing authorization callbacks and lookup errors do not
+    authorize restoration. These are activation checks, not continuous monitoring of trust revocation.
+  - Strict and orchestrated sessions never consult it; workers always receive `--mode-config` (ADR-0003 §8). This is
+    independent of the worker `trusted` setting above.
 - `worker.noSkills` / per-repo `skills: false` passes `--no-skills`.
 
 ### 5.3 Guarantee class from the effective configuration (G3)

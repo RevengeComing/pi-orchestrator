@@ -111,10 +111,14 @@ without configuration). It makes no guarantees and says so in its startup notice
 | User/RPC/extension prompt (`input`) | pass | **deny** | pass | **deny** | pass (queued; checked again at request time) | **deny** |
 | `/mode <id>` | explain config | reject | yes | reject `TRANSITION_IN_PROGRESS` | reject `AGENT_BUSY` | yes (recovery) |
 | `/mode status|list` | yes | yes | yes | yes | yes | yes |
-| `/mode reload` | yes | reject | yes | reject | defer re-apply until READY (marks `stale`) | yes |
+| `/mode reload` | reject; use Pi's `/reload` | reject | yes | reject | defer managed re-apply until idle (marks `stale`) | except restart-required codes (§3.3) |
 | Compaction / tree summary | Pi default | cancel | allow | cancel | allow | cancel |
 | Cache warming | Pi default | stop | allow if matches | stop | allow if matches | stop |
 | Tool calls | Pi default | block | allowlist | block | allowlist | block |
+
+A deferred reload is re-read at settlement before publishing READY. Entering BLOCKED discards the pending
+reload with a notice. Manual recovery uses the committed configuration, subject to fresh source authorization;
+it never applies a discarded candidate. Restart-required blocks are absorbing for the lifetime of the manager.
 
 In `UNMANAGED`, the tool allowlist is the **tool ceiling** of the last mode (or `[]` if none): leaving managed
 mode never widens tools. Provider requests in `UNMANAGED` are allowed only if the provider is in
@@ -166,7 +170,9 @@ optional tool in the deny set is skipped and reported. A required tool Pi does n
 
 Consequence: plan (read-only) → build re-enables `edit/write/bash` because they are registered and allowed by
 (1) and (2); the manager does not need to remember what the previous mode disabled. Tools removed by (1) or (2)
-stay unavailable. The `UNMANAGED` tool ceiling is `effectiveTools(lastMode)`.
+stay unavailable. The initial `UNMANAGED` tool ceiling is `effectiveTools(lastMode)`. On reload subtract the new deny set
+from the **current** ceiling, narrow and verify the runtime, then install the configuration and narrowed ceiling
+together. Lifting a denial cannot widen this ceiling; only a new managed transition establishes a new binding.
 
 ## 4. Transition procedure and rollback semantics
 
@@ -239,6 +245,12 @@ Each commit carries a random `commitToken`. After `appendEntry`:
 | Definitely failed | `appendEntry` threw **and** the read-back of `ctx.sessionManager.getBranch()` does not contain an entry with `commitToken` (Pi removes it from memory on persist failure, V14) | runtime rollback to the T2 snapshot (§4.2); state := previous binding (READY) or BLOCKED if rollback fails; `ok:false` entry is attempted (best-effort; its failure is only logged) |
 | Committed | read-back contains the entry with `commitToken` as the branch leaf's latest mode entry (whether or not `appendEntry` threw) | proceed to T8 |
 | Unknown | read-back itself throws, or the result is inconsistent (e.g. entry present but not on the active branch) | state := BLOCKED(COMMIT_UNKNOWN); requests denied; recovery = `/mode <id>` or restart, both of which reconcile by re-reading the journal (last readable `ok:true` entry) and re-applying from config |
+
+For a reload, resolve against the candidate without replacing the serving configuration. After the last await,
+verify runtime and authorization before T7. Its success entry describes the target, not a READY publication.
+Recheck both after read-back; if either fails, preserve the committed entry and block without publishing READY.
+Otherwise install the configuration and binding together before publication. A pre-commit failure can restore
+READY only after verifying the previous runtime and current source authorization, including on T1 rejection.
 
 T8 (status line, `setStatus`, `pi.events.emit`, notifications) is publication only. A failure there **does not**
 change the committed state: the state machine already holds READY(mode). The error is logged, `uiDirty` is set,

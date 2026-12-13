@@ -31,13 +31,15 @@ export function renderStatus(mgr: ModeManager): string {
 	lines.push(`State: ${st.s}${st.s === "BLOCKED" ? ` (${st.code}) — ${st.message}\nRemedy: ${st.remedy}` : ""}`);
 	lines.push(`Guarantee class: ${mgr.guaranteeClass}`);
 	const cs = mgr.configStatus;
+	const src = cs.source ? ` [${cs.source}]` : "";
 	lines.push(
 		cs.status === "ok"
-			? `Config: ${cs.config.path} (hash ${cs.config.hash.slice(0, 12)})`
+			? `Config: ${cs.config.path}${src} (hash ${cs.config.hash.slice(0, 12)})`
 			: cs.status === "absent"
-				? `Config: none at ${cs.path}`
-				: `Config: INVALID ${cs.path}: ${cs.message}`,
+				? `Config: none at ${(cs.searched ?? [cs.path]).join(" or ")}`
+				: `Config: INVALID ${cs.path}${src}: ${cs.message}`,
 	);
+	if (cs.ignoredProject) lines.push(`Ignored project config: ${cs.ignoredProject.path} (${cs.ignoredProject.code}: ${cs.ignoredProject.detail})`);
 	if (mgr.stale) lines.push("Config reloaded: active mode will be re-applied when idle.");
 	const b = bindingOf(st);
 	const actual = (() => {

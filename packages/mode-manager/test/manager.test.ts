@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ManagerState } from "../src/state.ts";
+import { renderStatus } from "../src/ui.ts";
+import type { ConfigState } from "../src/manager.ts";
 import { baseConfig, loadOk, makeManager, okState, readyManager } from "./helpers.ts";
 
 const INSTANCE = "AAAAAAAAAAAAAAAAAAAAAA";
@@ -43,6 +45,42 @@ describe("initialization", () => {
 		const c = makeManager({ configState: { status: "absent", path: "/x" }, requestedProtocol: 1, instanceIdRaw: INSTANCE });
 		await c.mgr.initialize("startup");
 		expect(blockCode(c.mgr.state)).toBe("CONFIG_INVALID");
+	});
+
+	it("ignored project config: notice when untrusted; DISABLED notice names both default paths; strict says why", async () => {
+		const ignoredProject = { path: "/p/.pi/mode-manager/config.json", code: "PROJECT_UNTRUSTED" as const, detail: "no saved trust decision" };
+		const searched = ["/p/.pi/mode-manager/config.json", "/agent/mode-manager.json"];
+		const a = makeManager({ configState: { status: "absent", path: "/agent/mode-manager.json", ignoredProject, searched } });
+		await a.mgr.initialize("startup");
+		expect(a.mgr.state.s).toBe("DISABLED");
+		const msgs = a.pi.notifications.map((n) => n.message);
+		expect(msgs.some((m) => m.includes("ignoring project mode config /p/.pi/mode-manager/config.json") && m.includes("--approve"))).toBe(true);
+		expect(msgs.some((m) => m.includes(searched.join(" or ")) && m.includes("unmanaged"))).toBe(true);
+		expect(renderStatus(a.mgr)).toContain("Ignored project config: /p/.pi/mode-manager/config.json (PROJECT_UNTRUSTED");
+		const b = makeManager({
+			configState: { status: "absent", path: "/agent/mode-manager.json", ignoredProject: { ...ignoredProject, code: "PROJECT_NOT_IN_STRICT" }, searched },
+			strict: true,
+		});
+		await b.mgr.initialize("startup");
+		expect(blockCode(b.mgr.state)).toBe("CONFIG_INVALID");
+		expect(b.mgr.state.s === "BLOCKED" && b.mgr.state.message).toContain("never used in strict or orchestrated sessions");
+		expect(b.pi.notifications.some((n) => n.message.includes("ignoring project mode config"))).toBe(false);
+	});
+
+	it("status shows the configuration source", async () => {
+		const { mgr } = makeManager({ configState: { ...okState(), source: "project" } });
+		await mgr.initialize("startup");
+		expect(renderStatus(mgr)).toMatch(/Config: .*mode-manager\.json \[project\] \(hash /);
+	});
+
+	it("status renders invalid configs with their source and unknown searched locations", async () => {
+		const bad = makeManager({ configState: { status: "invalid", path: "/p/.pi/mode-manager/config.json", message: "CONFIG_PARSE: x", source: "project" } });
+		await bad.mgr.initialize("startup");
+		expect(renderStatus(bad.mgr)).toContain("Config: INVALID /p/.pi/mode-manager/config.json [project]: CONFIG_PARSE: x");
+		// older call sites carry no `searched` list: the notice falls back to the single path
+		const absent = makeManager({ configState: { status: "absent", path: "/agent/mode-manager.json" } });
+		await absent.mgr.initialize("startup");
+		expect(renderStatus(absent.mgr)).toContain("Config: none at /agent/mode-manager.json");
 	});
 
 	it("invalid / explicitly missing config: BLOCKED(CONFIG_INVALID), never DISABLED", async () => {
@@ -598,5 +636,164 @@ describe("random switch/cycle sequences (unit level, 1000 steps)", () => {
 			const m = cfg.modes.get(st.binding.modeId)!;
 			expect([pi.current?.provider, pi.current?.id, pi.thinking]).toEqual([m.provider, m.modelId, m.thinkingLevel]);
 		}
+	});
+});
+
+describe("reload is transactional and authorization-aware (review findings 3 and 4)", () => {
+	type Cfg = { modes: Record<string, Record<string, unknown>>; [k: string]: unknown };
+	const cfgWith = (f: (c: Cfg) => void): Record<string, unknown> => {
+		const c = baseConfig() as Cfg;
+		f(c);
+		return c;
+	};
+	const boundHash = (s: ManagerState) => (s.s === "READY" || s.s === "RUNNING") && s.binding.kind === "mode" ? s.binding.expected.configHash : undefined;
+	const okEntries = (pi: { entries: Array<{ customType?: string; data?: unknown }> }) =>
+		pi.entries.filter((e) => e.customType === "mode-manager.transition" && (e.data as { ok?: boolean }).ok).length;
+
+	it("DISABLED: /mode reload is rejected with an actionable instruction; state and config untouched", async () => {
+		const { mgr, pi } = makeManager({ configState: { status: "absent", path: "/agent/mode-manager.json" } });
+		await mgr.initialize("startup");
+		const r = await mgr.reload(okState());
+		expect(r.ok).toBe(false);
+		expect(r.message).toContain("Pi's /reload");
+		expect(mgr.state.s).toBe("DISABLED");
+		expect(mgr.configStatus.status).toBe("absent");
+		const n = pi.notifications.length;
+		const bad = await mgr.reload({ status: "invalid", path: "/x", message: "CONFIG_PARSE: x" });
+		expect(bad.ok).toBe(false);
+		expect(mgr.state.s).toBe("DISABLED");
+		expect(pi.notifications.slice(n).some((x) => x.message.includes("BLOCKED"))).toBe(false); // no false BLOCKED notice
+		expect(mgr.configStatus.status).toBe("absent");
+	});
+
+	it("TRANSITIONING: /mode reload is rejected (ADR-0002 §3.2) and does not swap the configuration", async () => {
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		const { mgr } = await readyManager({ hooks: { beforeStep: async (s, t) => (s === "T3" && t === "build" ? held : undefined) } });
+		const before = mgr.config?.hash;
+		const tr = mgr.transition("build", "user");
+		await new Promise((r) => setTimeout(r, 0));
+		expect(mgr.state.s).toBe("TRANSITIONING");
+		const r = await mgr.reload(okState(cfgWith((c) => (c.modes.plan.instructions = "NEW"))));
+		expect(r.ok).toBe(false);
+		expect(r.message).toContain("TRANSITIONING");
+		expect(mgr.config?.hash).toBe(before);
+		release();
+		await tr;
+	});
+
+	it("re-apply fails at T1 (model not found): previous config, instructions, hash and binding are kept", async () => {
+		const { mgr } = await readyManager();
+		const prev = mgr.config!;
+		const r = await mgr.reload(okState(cfgWith((c) => ((c.modes.plan.modelId = "missing"), (c.modes.plan.instructions = "NEW")))));
+		expect(r.ok).toBe(false);
+		expect(mgr.state.s).toBe("READY");
+		expect(mgr.config?.hash).toBe(prev.hash);
+		expect(mgr.modeInstructions()).toBe("PLAN");
+		expect(boundHash(mgr.state)).toBe(mgr.config?.hash);
+		// a second reload of the same file must try again, not report "unchanged"
+		const again = await mgr.reload(okState(cfgWith((c) => ((c.modes.plan.modelId = "missing"), (c.modes.plan.instructions = "NEW")))));
+		expect(again.ok).toBe(false);
+		expect(mgr.modeInstructions()).toBe("PLAN");
+	});
+
+	it("re-apply fails after mutation (setModel refused, rollback verified): previous config kept", async () => {
+		const { mgr, pi } = await readyManager();
+		const prev = mgr.config!;
+		pi.fail.setModel = "false";
+		pi.fail.setModelOnlyFor = "deepseek/pro";
+		const r = await mgr.reload(okState(cfgWith((c) => ((c.modes.plan.provider = "deepseek"), (c.modes.plan.modelId = "pro"), (c.modes.plan.instructions = "NEW")))));
+		expect(r.ok).toBe(false);
+		expect(mgr.state.s).toBe("READY");
+		expect(mgr.config?.hash).toBe(prev.hash);
+		expect(mgr.modeInstructions()).toBe("PLAN");
+		expect(boundHash(mgr.state)).toBe(prev.hash);
+	});
+
+	it("a global policy change (hash change, same mode definition) triggers a verified re-apply", async () => {
+		const { mgr, pi } = await readyManager();
+		const n = okEntries(pi);
+		const next = okState(cfgWith((c) => (c.deniedTools = ["git_diff"])));
+		const r = await mgr.reload(next);
+		expect(r.ok).toBe(true);
+		expect(okEntries(pi)).toBe(n + 1);
+		expect(boundHash(mgr.state)).toBe(next.status === "ok" ? next.config.hash : "");
+	});
+
+	it("an identical configuration (same hash) only updates metadata, without a transition", async () => {
+		const { mgr, pi } = await readyManager();
+		const n = okEntries(pi);
+		const r = await mgr.reload({ ...okState(), source: "agent" });
+		expect(r.ok).toBe(true);
+		expect(okEntries(pi)).toBe(n);
+		expect(mgr.configStatus.source).toBe("agent");
+	});
+
+	it("trust revoked: a failed re-apply never restores the previously trusted project config ⇒ BLOCKED", async () => {
+		let trusted = true;
+		const { mgr } = await readyManager({ configState: { ...okState(), source: "project" }, authorize: () => trusted });
+		trusted = false;
+		const r = await mgr.reload({
+			...okState(cfgWith((c) => (c.modes.plan.modelId = "missing"))),
+			source: "agent",
+			ignoredProject: { path: "/p/.pi/mode-manager/config.json", code: "PROJECT_UNTRUSTED", detail: "revoked" },
+		});
+		expect(r.ok).toBe(false);
+		expect(mgr.state.s).toBe("BLOCKED");
+		expect(mgr.configStatus.source).toBe("agent");
+	});
+
+	it("trust revoked and no other configuration (absent or invalid) ⇒ BLOCKED(CONFIG_INVALID), not 'keeping'", async () => {
+		let trusted = true;
+		const authorize = () => trusted;
+		const a = await readyManager({ configState: { ...okState(), source: "project" }, authorize });
+		const b = await readyManager({ configState: { ...okState(), source: "project" }, authorize });
+		trusted = false;
+		const ig = { path: "/p/.pi/mode-manager/config.json", code: "PROJECT_UNTRUSTED" as const, detail: "revoked" };
+		const ra = await a.mgr.reload({ status: "absent", path: "/agent/mode-manager.json", source: "agent", ignoredProject: ig });
+		expect(ra.ok).toBe(false);
+		expect(blockCode(a.mgr.state)).toBe("CONFIG_INVALID");
+		const rb = await b.mgr.reload({ status: "invalid", path: "/agent/mode-manager.json", message: "CONFIG_PARSE: x", source: "agent", ignoredProject: ig });
+		expect(rb.ok).toBe(false);
+		expect(blockCode(b.mgr.state)).toBe("CONFIG_INVALID");
+	});
+
+	it("an authorized previous config is still kept for invalid or absent reloads (existing behaviour)", async () => {
+		const { mgr } = await readyManager({ configState: { ...okState(), source: "project" }, authorize: () => true });
+		const prev = mgr.config!.hash;
+		expect((await mgr.reload({ status: "invalid", path: "/p", message: "bad", source: "project" })).ok).toBe(false);
+		expect(mgr.state.s).toBe("READY");
+		expect(mgr.config?.hash).toBe(prev);
+	});
+
+	it("deferred reload (RUNNING): the active config is unchanged until the re-apply; failure keeps it", async () => {
+		const { mgr } = await readyManager();
+		const prev = mgr.config!.hash;
+		mgr.onAgentStart();
+		const r = await mgr.reload(okState(cfgWith((c) => ((c.modes.plan.modelId = "missing"), (c.modes.plan.instructions = "NEW")))));
+		expect(r.message).toContain("when idle");
+		expect(mgr.config?.hash).toBe(prev); // not swapped while running
+		expect(mgr.modeInstructions()).toBe("PLAN");
+		await mgr.onAgentSettled();
+		expect(mgr.state.s).toBe("READY");
+		expect(mgr.config?.hash).toBe(prev);
+		expect(mgr.modeInstructions()).toBe("PLAN");
+	});
+
+	it("deferred reload revalidates authorization at apply time (trust revoked meanwhile ⇒ BLOCKED)", async () => {
+		let current: ConfigState = okState(cfgWith((c) => (c.modes.plan.thinkingLevel = "max")));
+		let trusted = true;
+		const { mgr } = await readyManager({ configState: { ...okState(), source: "project" }, reloadConfig: () => current, authorize: () => trusted });
+		mgr.onAgentStart();
+		await mgr.reload({ ...(current as ConfigState), source: "project" });
+		trusted = false;
+		current = {
+			status: "absent",
+			path: "/agent/mode-manager.json",
+			source: "agent",
+			ignoredProject: { path: "/p/.pi/mode-manager/config.json", code: "PROJECT_UNTRUSTED", detail: "revoked" },
+		};
+		await mgr.onAgentSettled();
+		expect(blockCode(mgr.state)).toBe("CONFIG_INVALID");
 	});
 });
