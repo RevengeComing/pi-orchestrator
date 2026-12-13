@@ -1,15 +1,22 @@
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { type ConfigLocation, loadConfig, locateConfig, type ProjectDecision } from "../src/config.ts";
 import { baseConfig } from "./helpers.ts";
 
 const ALLOW = (): ProjectDecision => ({ allowed: true });
 const DENY = (): ProjectDecision => ({ allowed: false, code: "PROJECT_UNTRUSTED", detail: "nope" });
 
+const created: string[] = [];
+afterAll(() => {
+	for (const d of created) rmSync(d, { recursive: true, force: true });
+});
+
 function tmp(prefix: string): string {
-	return realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+	const d = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+	created.push(d);
+	return d;
 }
 
 /** Temporary project with <cwd>/.pi/mode-manager/config.json and extra files relative to that directory. */
@@ -248,7 +255,7 @@ describe("project lookup edge cases", () => {
 	it("a relative cwd resolves against the process cwd", () => {
 		const proj = project(undefined);
 		const rel = relative(resolve("."), proj.cwd);
-		expect(rel.startsWith("..")).toBe(true); // the temp dir is not under the repository, so this really exercises resolution
+		expect(isAbsolute(rel)).toBe(false); // a real relative path, wherever TMPDIR is
 		const loc = locateConfig({ agentDir: proj.agentDir, cwd: rel, projectAllowed: ALLOW });
 		expect(loc.source).toBe("project");
 		expect(loc.path).toBe(join(proj.cwd, ".pi/mode-manager/config.json"));

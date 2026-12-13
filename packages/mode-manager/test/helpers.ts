@@ -53,6 +53,8 @@ export function makeManager(
 		extensionVersion: "0.1.0",
 		compat: opts.compat ?? { ok: true, untested: false },
 		hooks: opts.hooks,
+		reloadConfig: opts.reloadConfig,
+		authorize: opts.authorize,
 		now: opts.now ?? (() => "2026-12-11T00:00:00.000Z"),
 		randomToken: opts.randomToken ?? (() => `tok${++tokenSeq}`),
 	});

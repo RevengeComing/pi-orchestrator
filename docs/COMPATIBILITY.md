@@ -187,11 +187,24 @@ context gate closing paths that do reach a new turn.
 | I14 / I15 | `--mode-strict` / `--mode-protocol` with a trusted project config and no `--mode-config`: `BLOCKED(CONFIG_INVALID)`, 0 requests |
 | I16 | `--mode-config` keeps precedence over a trusted project config |
 | I17 / I17b | trusted project config invalid / symlinked outside `.pi/mode-manager/`: `BLOCKED(CONFIG_INVALID)`; the valid agent-dir config is not used |
-| R23 (TUI) | shortcut works; `/mode reload` leaves shortcuts unchanged; after Pi `/reload` the new key works, the old key is inert, one press = one transition; after Pi `/reload` to no shortcuts the old key has no effect; trusted project config gets shortcuts, implicitly trusted none |
+| I14b | strict session with `--mode-config` is unaffected by a broken project `.pi` (symlink loop) |
+| I17c | trusted project whose `.pi` is a symlink loop: `BLOCKED(CONFIG_INVALID)`, 0 requests; the valid agent-dir config is not used |
+| I18 | `--name --approve` (Pi stores `--approve` as the session name): no approval, project config ignored; control `--name x --approve`: READY in the project mode |
+| I19 | `/mode reload` in DISABLED: rejected with "Run Pi's /reload", state stays DISABLED (unmanaged), no false success or BLOCKED notice |
+| I20 | unsupported protocol survives invalid then valid `/mode reload`; no successful transition or request |
+| R23 (TUI) | shortcut works; `/mode reload` completes (notice on screen, one re-apply transition for the hash change) and leaves shortcuts unchanged; after Pi `/reload` the new key works, the old key is inert, one press = one transition; after Pi `/reload` to no shortcuts the old key has no effect; trusted project config gets shortcuts, implicitly trusted none |
 
-I11–I17b and R23 (added 2026-12-13): PASS on Pi 1.9.1 and 1.10.0 (full M1 suite: 63 PASS, R15 OPEN as
-expected, on both; M0 suite on 1.10.0 identical to the recorded results). This does not change the supported-version
-list.
+I11–I20 and R23 (added 2026-12-13, review fixes included): PASS on Pi 1.9.1 and 1.10.0 (full M1 suite: 69 PASS, R15
+OPEN as expected, on both; M0 suite identical to the recorded results on both). This does not change the
+supported-version list.
+
+**Runner exit status.** `tools/probes/run-m1.mjs` exits non-zero unless every cell that ran recorded its expected
+verdict; a cell that ran without a verdict is recorded as ERROR. Expected non-PASS verdicts (the only exceptions):
+**R15 = OPEN** (another extension's direct `modelRegistry.complete` call is outside the guarantee, ADR-0010 §4, M0
+D15); any other verdict for R15 also fails the run. R22 and R23 run in `tools/probes/tui-mm.mjs`, which prints one
+`TUI_RESULTS <json>` line with independent verdicts and evidence and exits non-zero unless both PASS; a missing line
+records both as ERROR. The runner checks field types and counts, recomputes each verdict and the R23 checks,
+and rejects missing or contradictory evidence as ERROR. TUI exit status must agree with the two results.
 
 Strict enforcement for `openai-codex` modes is now claimed **for the tested paths** (CX1/CX3: prompt and extension
 message over SSE). The other request paths were exercised with HTTP mock providers. The context gate runs before

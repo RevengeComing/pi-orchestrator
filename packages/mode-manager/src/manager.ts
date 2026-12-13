@@ -39,6 +39,7 @@ import {
 	type ManagerState,
 	RECOVERABLE_BY_MODE_COMMAND,
 	reduce,
+	reloadPermitted,
 } from "./state.ts";
 import { applyModel, rollback, snapshot, StepError, verify } from "./transition.ts";
 
@@ -75,6 +76,13 @@ export interface ManagerOptions {
 	compat: { ok: true; untested: boolean } | { ok: false; code: "PI_UNSUPPORTED" | "PI_CAPABILITY_MISSING"; message: string };
 	/** Test-only hooks (enabled by PI_MODE_MANAGER_TEST_HOOKS=1 in index.ts). */
 	hooks?: { beforeStep?: (step: string, target: string) => Promise<void> };
+	/** Re-reads the configuration with the current authorization (project trust); used before a deferred reload. */
+	reloadConfig?: () => ConfigState;
+	/**
+	 * Whether a project configuration is still an eligible, authorized source (the current lookup, with Pi's current
+	 * trust, still selects it). Checked at every activation boundary; absent ⇒ project configs are not authorized.
+	 */
+	authorize?: (cs: ConfigState) => boolean;
 	now?: () => string;
 	randomToken?: () => string;
 }
@@ -93,7 +101,7 @@ export class ModeManager {
 	readonly seenEndpoints = new Map<string, EndpointFingerprint>();
 	private readonly seenTokens = new Set<string>();
 	private uiDirty = false;
-	private staleAfterReload = false;
+	private pendingReload: ConfigState | undefined;
 	private openRuns = 0;
 	private configState: ConfigState;
 	private readonly now: () => string;
@@ -140,17 +148,63 @@ export class ModeManager {
 		return this.opts.strict ? "controlled worker (strict)" : "interactive (best-effort)";
 	}
 
-	private dispatch(ev: ManagerEvent): boolean {
+	private dispatch(ev: ManagerEvent, publish = true): boolean {
 		const r = reduce(this.state, ev);
 		if (!r.ok) return false;
 		this.state = r.state;
-		this.publish();
+		if (publish) this.publish();
 		return true;
 	}
 
 	private block(code: BlockCode, message: string, remedy: string): void {
-		this.dispatch({ type: "block", code, message, remedy });
+		if (!this.dispatch({ type: "block", code, message, remedy })) return; // DISABLED / restart-required: unchanged, no notice
 		this.port.notify(`pi-mode-manager BLOCKED (${code}): ${message}. ${remedy}`, "error");
+		if (this.stale) {
+			// A deferred reload is never applied by a later recovery: the user re-runs it (spec §5.6).
+			this.clearPending();
+			this.port.notify("pi-mode-manager: the pending configuration reload was discarded (session BLOCKED); run /mode reload again after recovering", "warning");
+		}
+	}
+
+	/** Activation-time authorization (ADR-0010 §5.2 amendment). Only project configurations need it; fails closed. */
+	private authorized(cs: ConfigState): boolean {
+		if (cs.status !== "ok" || cs.source !== "project") return true;
+		if (!this.opts.authorize) return false;
+		try {
+			return this.opts.authorize(cs) === true;
+		} catch {
+			return false;
+		}
+	}
+
+	private unauthorizedMessage(cs: ConfigState): string {
+		return `the project configuration ${cs.status === "ok" ? cs.config.path : cs.path} is no longer an eligible, authorized configuration source`;
+	}
+
+	/**
+	 * Failed attempt: return to the pre-attempt state only if the committed configuration may still be activated;
+	 * otherwise BLOCKED(CONFIG_INVALID). An unauthorized configuration is not kept: the attempted one (if authorized)
+	 * becomes the configuration shown while BLOCKED (non-serving).
+	 */
+	private restoreOrBlock(attempted: ConfigState): void {
+		const committed = this.configState;
+		if (this.authorized(committed)) {
+			const st = this.state;
+			if (st.s === "TRANSITIONING" && st.fromState === "READY" && st.from) {
+				const b = st.from;
+				const mismatch = this.safe(() => b.kind === "mode"
+					? !!verify(this.port, b.expected)
+					: this.port.getActiveTools().some((t) => !b.toolCeiling.includes(t)), true);
+				if (mismatch) {
+					this.block("ROLLBACK_FAILED", "runtime after rollback does not match the previous mode", "run /mode <id>");
+					return;
+				}
+			}
+			this.dispatch({ type: "transition-restored" });
+			return;
+		}
+		if (attempted !== committed && this.authorized(attempted)) this.configState = attempted;
+		this.block("CONFIG_INVALID", this.unauthorizedMessage(committed), REMEDY_UNAUTHORIZED);
 	}
 
 	/** Publication (T8): never changes state; failures are retried later (ADR-0002 §4.5). */
@@ -273,8 +327,8 @@ export class ModeManager {
 	/** Restore table (ADR-0002 §4.4) and config-hash rules (§8). */
 	computeStartTarget(
 		startReason: StartReason,
+		config: LoadedConfig = this.config as LoadedConfig,
 	): { ok: true; modeId: string; reason: TransitionReason } | { ok: false; code: BlockCode; message: string; remedy: string } {
-		const config = this.config as LoadedConfig;
 		const available = [...config.modes.keys()].join(", ");
 		if (startReason === "startup" && this.opts.agentMode) {
 			if (!config.modes.has(this.opts.agentMode)) {
@@ -388,9 +442,12 @@ export class ModeManager {
 		modeId: string,
 		reason: TransitionReason,
 		requestToken?: string,
-		opts: { fromSessionStart?: boolean } = {},
+		opts: { fromSessionStart?: boolean; config?: ConfigState } = {},
 	): Promise<TransitionResult> {
-		const config = this.config;
+		// The configuration this attempt activates: the committed one, or a reload candidate. A candidate becomes the
+		// committed configuration only at T8, together with its verified binding (spec §5.6).
+		const cs = opts.config ?? this.configState;
+		const config = cs.status === "ok" ? cs.config : undefined;
 		const prevBinding = bindingOf(this.state);
 		const previousModeId = prevBinding?.kind === "mode" ? prevBinding.modeId : undefined;
 
@@ -403,6 +460,7 @@ export class ModeManager {
 		const rejectedEntry = (code: string, message: string, extra: Partial<TransitionEntry["error"]> = {}): TransitionResult => {
 			this.writeAttemptEntry({
 				ok: false,
+				config,
 				modeId,
 				previousModeId,
 				reason,
@@ -433,7 +491,18 @@ export class ModeManager {
 				return rejectedEntry("NOT_RECOVERABLE", `state BLOCKED(${st.code}) cannot be recovered by /mode: ${st.remedy}`);
 			}
 			if (st.s === "DISABLED") return { ok: false, code: "DISABLED", message: "mode manager is disabled (no configuration)" };
+			if (isServing(st) && !this.authorized(this.configState)) {
+				const message = this.unauthorizedMessage(this.configState);
+				this.block("CONFIG_INVALID", message, REMEDY_UNAUTHORIZED);
+				return rejectedEntry("CONFIG_UNAUTHORIZED", message);
+			}
 			return rejectedEntry("AGENT_BUSY", "the agent is not idle (run, retry, queued messages, or compaction in progress)");
+		}
+		// T0 — authorization of the configuration being activated, before any Pi mutation (decision: a committed project
+		// configuration that is no longer authorized blocks the session; a candidate is only rejected).
+		if (!this.authorized(cs)) {
+			if (cs === this.configState || !this.authorized(this.configState)) this.block("CONFIG_INVALID", this.unauthorizedMessage(cs), REMEDY_UNAUTHORIZED);
+			return rejectedEntry("CONFIG_UNAUTHORIZED", this.unauthorizedMessage(cs));
 		}
 		const commitToken = this.token();
 		if (!this.dispatch({ type: "transition-begin", target: modeId, token: commitToken })) {
@@ -447,7 +516,7 @@ export class ModeManager {
 			flagDeniedTools: this.opts.flagDeniedTools,
 			seenEndpoints: this.seenEndpoints,
 		});
-		if (!resolved.ok) return this.failWithoutMutation(modeId, reason, requestToken, previousModeId, resolved.error);
+		if (!resolved.ok) return this.failWithoutMutation(cs, modeId, reason, requestToken, previousModeId, resolved.error);
 		const target = resolved.target;
 
 		// T2 — snapshot
@@ -478,9 +547,14 @@ export class ModeManager {
 			if (mismatch) {
 				throw new StepError("VERIFY_FAILED", `effective ${mismatch.field} differs after apply`, mismatch);
 			}
+			// T7: after the last await, revalidate before the logical commit. Failure here still permits rollback.
+			await this.hook("T7", modeId);
+			if (!this.authorized(cs)) throw new StepError("CONFIG_UNAUTHORIZED", this.unauthorizedMessage(cs));
+			const late = verify(this.port, expected);
+			if (late) throw new StepError("VERIFY_FAILED", `effective ${late.field} changed before commit`, late);
 		} catch (e) {
 			const err = e instanceof StepError ? e : new StepError("APPLY_FAILED", (e as Error).message);
-			return this.failAfterMutation(modeId, reason, requestToken, previousModeId, snap, {
+			return this.failAfterMutation(cs, modeId, reason, requestToken, previousModeId, snap, {
 				code: err.code,
 				message: err.message,
 				field: err.mismatch?.field,
@@ -489,8 +563,6 @@ export class ModeManager {
 			});
 		}
 
-		// T7 — logical commit with read-back (ADR-0002 §4.5)
-		await this.hook("T7", modeId);
 		const entry: TransitionEntry = {
 			protocol: PROTOCOL_VERSION,
 			instanceId: this.instanceId,
@@ -536,6 +608,7 @@ export class ModeManager {
 			readbackFailed = true;
 		}
 		if (readbackFailed || (!committedId && !appendThrew)) {
+			this.configState = cs; // the entry may be committed under it; BLOCKED does not serve
 			this.block(
 				"COMMIT_UNKNOWN",
 				"the transition entry could not be confirmed in the session journal",
@@ -544,14 +617,33 @@ export class ModeManager {
 			return { ok: false, code: "COMMIT_UNKNOWN", message: "commit outcome unknown" };
 		}
 		if (!committedId) {
-			return this.failAfterMutation(modeId, reason, requestToken, previousModeId, snap, {
+			return this.failAfterMutation(cs, modeId, reason, requestToken, previousModeId, snap, {
 				code: "COMMIT_FAILED",
 				message: "appending the transition entry failed",
 			});
 		}
 
-		// T8 — state then publication
+		// T8 — the committed configuration and the verified binding become active together; only then is READY published.
+		// The entry above is durable and is never retracted: if authorization or the runtime no longer agrees here, the
+		// state is non-serving (no READY publication) and the journal keeps the evidence of what was committed.
 		this.seenEndpoints.set(endpointKey(expected.provider, expected.modelId), { ...expected.endpoint });
+		this.configState = cs;
+		if (!this.authorized(cs)) {
+			this.block("CONFIG_INVALID", this.unauthorizedMessage(cs), REMEDY_UNAUTHORIZED);
+			return { ok: false, code: "CONFIG_UNAUTHORIZED", message: this.unauthorizedMessage(cs) };
+		}
+		let after;
+		try {
+			after = verify(this.port, expected);
+		} catch {
+			const message = "runtime could not be verified after commit";
+			this.block("APPLY_FAILED", message, "run /mode <id>");
+			return { ok: false, code: "VERIFY_FAILED", message };
+		}
+		if (after) {
+			this.block("APPLY_FAILED", `effective ${after.field} differs after commit`, "run /mode <id>");
+			return { ok: false, code: "VERIFY_FAILED", message: `effective ${after.field} differs after commit`, field: after.field };
+		}
 		this.dispatch({ type: "transition-commit", binding: { kind: "mode", modeId, expected } });
 		await this.hook("T8", modeId);
 		return { ok: true, config: expected, entryId: committedId };
@@ -576,24 +668,26 @@ export class ModeManager {
 
 	/** Failure at T1 (no Pi mutation): restore the pre-attempt state. */
 	private failWithoutMutation(
+		attempted: ConfigState,
 		modeId: string,
 		reason: TransitionReason,
 		requestToken: string | undefined,
 		previousModeId: string | undefined,
 		error: ResolveError,
 	): TransitionResult {
-		this.dispatch({ type: "transition-restored" });
+		this.restoreOrBlock(attempted);
 		if (this.state.s === "BLOCKED" && this.state.code === "INIT_FAILED") {
 			this.state = { ...this.state, message: `${error.code}: ${error.message}` };
 			this.publish();
 		}
-		this.writeAttemptEntry({ ok: false, modeId, previousModeId, reason, requestToken, error });
+		this.writeAttemptEntry({ ok: false, config: attempted.status === "ok" ? attempted.config : undefined, modeId, previousModeId, reason, requestToken, error });
 		this.port.notify(`pi-mode-manager: cannot activate mode "${modeId}" (${error.code}): ${error.message}`, "error");
 		return { ok: false, code: error.code, message: error.message, field: error.field };
 	}
 
 	/** Failure at T3–T7: runtime rollback, then the pre-attempt state, or BLOCKED. */
 	private async failAfterMutation(
+		attempted: ConfigState,
 		modeId: string,
 		reason: TransitionReason,
 		requestToken: string | undefined,
@@ -602,21 +696,24 @@ export class ModeManager {
 		error: { code: string; message: string; field?: string; expected?: string; actual?: string },
 	): Promise<TransitionResult> {
 		const st = this.state;
-		const restored = await rollback(this.port, snap);
+		const restored = await rollback(this.port, snap).catch(() => false);
 		if (restored && st.s === "TRANSITIONING" && st.fromState !== "INITIALIZING") {
-			// Verify the restored runtime still matches the previous binding before trusting it.
-			const prev = st.from;
-			if (prev?.kind === "mode" && verify(this.port, prev.expected)) {
-				this.block("ROLLBACK_FAILED", "runtime after rollback does not match the previous mode", "run /mode <id>");
-			} else {
-				this.dispatch({ type: "transition-restored" });
-			}
+			this.restoreOrBlock(attempted);
 		} else if (restored) {
 			this.block("APPLY_FAILED", `${error.code}: ${error.message}`, "fix the cause and run /mode <id>");
 		} else {
 			this.block("ROLLBACK_FAILED", `${error.code}: ${error.message}; rollback could not be verified`, "run /mode <id> or restart Pi");
 		}
-		this.writeAttemptEntry({ ok: false, modeId, previousModeId, reason, requestToken, error, rolledBack: restored });
+		this.writeAttemptEntry({
+			ok: false,
+			config: attempted.status === "ok" ? attempted.config : undefined,
+			modeId,
+			previousModeId,
+			reason,
+			requestToken,
+			error,
+			rolledBack: restored,
+		});
 		this.port.notify(`pi-mode-manager: mode "${modeId}" not activated (${error.code}): ${error.message}`, "error");
 		return { ok: false, code: error.code, message: error.message, field: error.field };
 	}
@@ -634,6 +731,8 @@ export class ModeManager {
 	/** Every attempt produces exactly one transition entry (ADR-0003 §4.1); failures to write are only reported. */
 	private writeAttemptEntry(e: {
 		ok: false;
+		/** The configuration the attempt was resolved against (its hash is recorded). */
+		config: LoadedConfig | undefined;
 		modeId: string;
 		previousModeId?: string;
 		reason: TransitionReason;
@@ -641,7 +740,8 @@ export class ModeManager {
 		error: TransitionEntry["error"];
 		rolledBack?: boolean;
 	}): void {
-		if (!this.config) return;
+		const config = e.config;
+		if (!config) return;
 		const entry: TransitionEntry = {
 			protocol: PROTOCOL_VERSION,
 			instanceId: this.instanceId,
@@ -651,7 +751,7 @@ export class ModeManager {
 			reason: e.reason,
 			requestToken: e.requestToken,
 			commitToken: this.token(),
-			configHash: this.config.hash,
+			configHash: config.hash,
 			stateAfter: this.stateAfter(),
 			error: e.error ? { ...e.error } : undefined,
 			rolledBack: e.rolledBack,
@@ -847,10 +947,17 @@ export class ModeManager {
 		this.openRuns = 0;
 		if (this.state.s === "RUNNING") {
 			this.checkDrift("agent_settled");
-			if (this.state.s === "RUNNING") this.dispatch({ type: "agent-settled" });
+			// Settlement makes a deferred transition eligible, not yet publishable: the old source may be revoked.
+			if (this.state.s === "RUNNING") this.dispatch({ type: "agent-settled" }, !this.stale);
 		}
-		this.retryPublishIfDirty();
-		if (this.staleAfterReload && this.state.s === "READY") await this.reapplyAfterReload();
+		if (this.stale && this.state.s === "READY") {
+			const settled = this.state;
+			await this.reapplyAfterReload();
+			if (this.state === settled) {
+				if (this.authorized(this.configState)) this.publish();
+				else this.block("CONFIG_INVALID", this.unauthorizedMessage(this.configState), REMEDY_UNAUTHORIZED);
+			}
+		} else this.retryPublishIfDirty();
 	}
 
 	onExternalModelOrThinkingChange(source: string): void {
@@ -860,24 +967,44 @@ export class ModeManager {
 
 	// ------------------------------------------------------------------ reload
 
+	/**
+	 * /mode reload (ADR-0002 §3.1/§3.2, spec §5.6). The reloaded configuration is a candidate: it becomes the committed
+	 * configuration only together with a verified binding under it (mode binding: a transition with `config`; T8), or
+	 * together with a non-serving state, or (UNMANAGED) after the runtime has been narrowed to it. Authorization is
+	 * checked when the candidate or the previous configuration is activated, never carried over from an earlier check.
+	 */
 	async reload(next: ConfigState): Promise<{ ok: boolean; message: string }> {
-		if (next.status === "invalid") {
-			if (this.configState.status === "ok") {
-				return { ok: false, message: `new configuration is invalid; keeping the current one. ${next.message}` };
-			}
-			this.configState = next;
-			this.block("CONFIG_INVALID", `invalid mode configuration ${next.path}: ${next.message}`, "fix the file and run /mode reload");
-			return { ok: false, message: next.message };
-		}
-		if (next.status === "absent") {
-			return { ok: false, message: `configuration file not found at ${next.path}; keeping the current state` };
-		}
-		const old = this.config;
-		this.configState = next;
 		const st = this.state;
+		const permitted = reloadPermitted(st);
+		if (!permitted.ok) return { ok: false, message: permitted.message };
+		const prev = this.configState;
+		if (next.status !== "ok") {
+			if ((prev.status === "ok" && this.authorized(prev)) || (prev.status !== "ok" && next.status === "absent")) {
+				return {
+					ok: false,
+					message:
+						next.status === "invalid"
+							? `new configuration is invalid; keeping the current one. ${next.message}`
+							: `configuration file not found at ${next.path}; keeping the current state`,
+				};
+			}
+			this.clearPending();
+			this.configState = next;
+			const why = next.status === "invalid" ? `invalid mode configuration ${next.path}: ${next.message}` : `no mode configuration found at ${next.path}`;
+			const msg = prev.status === "ok" ? `${why}; ${this.unauthorizedMessage(prev)}` : why;
+			this.block("CONFIG_INVALID", msg, "fix the configuration (or the project trust) and run /mode reload");
+			return { ok: false, message: msg };
+		}
+		if (!this.authorized(next)) {
+			if (!this.authorized(prev)) this.block("CONFIG_INVALID", this.unauthorizedMessage(prev), REMEDY_UNAUTHORIZED);
+			return { ok: false, message: `not applied: ${this.unauthorizedMessage(next)}` };
+		}
 		if (st.s === "BLOCKED" && st.code === "CONFIG_INVALID") {
+			// Non-serving until the startup transition commits (ADR-0002 §3.3: CONFIG_INVALID → INITIALIZING → restore).
+			this.clearPending();
+			this.configState = next;
 			this.dispatch({ type: "init-begin" });
-			const target = this.computeStartTarget("reload");
+			const target = this.computeStartTarget("reload", next.config);
 			if (!target.ok) {
 				this.block(target.code, target.message, target.remedy);
 				return { ok: false, message: target.message };
@@ -887,10 +1014,13 @@ export class ModeManager {
 			return r.ok ? { ok: true, message: `configuration loaded; mode ${target.modeId} active` } : { ok: false, message: r.message };
 		}
 		const b = bindingOf(st);
-		if (b?.kind === "mode") {
-			const before = old?.modes.get(b.modeId);
-			const after = next.config.modes.get(b.modeId);
-			if (!after) {
+		// Any configuration hash change (also global policies: deniedTools, providers, allowedProviders, …) is applied to
+		// the active binding, so the binding is never computed under a stale policy.
+		const changed = prev.status !== "ok" || prev.config.hash !== next.config.hash;
+		if (isServing(st) && b?.kind === "mode") {
+			if (!next.config.modes.has(b.modeId)) {
+				this.clearPending();
+				this.configState = next;
 				this.block(
 					"MODE_REMOVED",
 					`the active mode "${b.modeId}" was removed from the configuration`,
@@ -898,33 +1028,98 @@ export class ModeManager {
 				);
 				return { ok: false, message: "active mode removed" };
 			}
-			if (!before || before.defHash !== after.defHash) {
-				if (this.state.s === "READY") {
-					const r = await this.transition(b.modeId, "user");
-					return r.ok ? { ok: true, message: `configuration reloaded; mode ${b.modeId} re-applied` } : { ok: false, message: r.message };
+			if (changed) {
+				if (st.s === "RUNNING") {
+					this.pendingReload = next; // the committed configuration stays active until the verified re-apply
+					return { ok: true, message: `reload deferred: mode ${b.modeId} will be re-applied under the new configuration when idle (the current configuration stays active until then)` };
 				}
-				this.staleAfterReload = true;
-				return { ok: true, message: `configuration reloaded; mode ${b.modeId} will be re-applied when idle` };
+				this.clearPending();
+				const r = await this.transition(b.modeId, "user", undefined, { config: next });
+				if (r.ok) return { ok: true, message: `configuration reloaded; mode ${b.modeId} re-applied` };
+				const now = this.state;
+				return {
+					ok: false,
+					message: `new configuration not applied (${r.code}): ${r.message}; ${now.s === "BLOCKED" ? `state BLOCKED(${now.code})` : "the previous configuration is kept"}`,
+				};
 			}
 		}
+		if (isServing(st) && b?.kind === "unmanaged" && changed) return this.reloadUnmanaged(next, b);
+		// Identical content (metadata only), or no serving binding (recoverable BLOCKED): non-serving or unchanged.
+		this.clearPending();
+		this.configState = next;
 		return { ok: true, message: "configuration reloaded (active mode unchanged)" };
 	}
 
+	private clearPending(): void {
+		this.pendingReload = undefined;
+	}
+
+	/**
+	 * UNMANAGED binding: the persisted tool ceiling only ever narrows (a later reload that lifts a denial does not
+	 * restore the tool; only a managed transition establishes a new binding). Runtime first, then the configuration and
+	 * the narrowed binding together, so no READY publication shows a policy the runtime does not satisfy.
+	 */
+	private reloadUnmanaged(next: ConfigState & { status: "ok" }, b: Extract<Binding, { kind: "unmanaged" }>): { ok: boolean; message: string } {
+		this.clearPending();
+		const denied = deniedSet(next.config, this.opts.flagDeniedTools);
+		const ceiling = b.toolCeiling.filter((t) => !denied.has(t));
+		const model = this.port.currentModel();
+		const allowed = next.config.allowedProviders;
+		if (allowed && (!model || !allowed.includes(model.provider))) {
+			this.configState = next;
+			const msg = `provider "${model?.provider ?? "(none)"}" is not in allowedProviders of the reloaded configuration`;
+			this.blockAndAbort("DRIFT", msg);
+			return { ok: false, message: msg };
+		}
+		const narrowed = this.safe(() => {
+			const active = this.port.getActiveTools();
+			const kept = active.filter((t) => ceiling.includes(t));
+			if (kept.length !== active.length) this.port.setActiveTools(kept);
+			return this.port.getActiveTools().every((t) => ceiling.includes(t));
+		}, false);
+		if (!narrowed) {
+			this.configState = next;
+			const msg = "active tools could not be narrowed to the reloaded configuration's tool ceiling";
+			this.blockAndAbort("TOOLS_DRIFT", msg);
+			return { ok: false, message: msg };
+		}
+		if (!this.authorized(next)) {
+			this.blockAndAbort("CONFIG_INVALID", this.unauthorizedMessage(next));
+			return { ok: false, message: this.unauthorizedMessage(next) };
+		}
+		this.configState = next;
+		if (ceiling.length !== b.toolCeiling.length) this.dispatch({ type: "unmanaged", binding: { ...b, toolCeiling: ceiling } });
+		return { ok: true, message: `configuration reloaded; UNMANAGED tool ceiling: ${ceiling.join(", ") || "(none)"}` };
+	}
+
+	/** Deferred reload (RUNNING → READY): re-read the configuration first, so authorization is checked again. */
 	private async reapplyAfterReload(): Promise<void> {
-		this.staleAfterReload = false;
-		const b = bindingOf(this.state);
-		if (b?.kind === "mode") await this.transition(b.modeId, "user");
+		const pending = this.pendingReload;
+		this.clearPending();
+		let fresh = pending;
+		if (this.opts.reloadConfig) {
+			try {
+				fresh = this.opts.reloadConfig();
+			} catch (e) {
+				fresh = { status: "invalid", path: pending?.status === "ok" ? pending.config.path : (pending?.path ?? "?"), message: (e as Error).message };
+			}
+		}
+		if (!fresh) return;
+		const r = await this.reload(fresh);
+		if (!r.ok) this.port.notify(`pi-mode-manager: deferred configuration reload not applied: ${r.message}`, "warning");
 	}
 
 	/** Whether a reload left the active mode stale (re-applied at the next idle point). */
 	get stale(): boolean {
-		return this.staleAfterReload;
+		return this.pendingReload !== undefined;
 	}
 
 	get runsOpen(): number {
 		return this.openRuns;
 	}
 }
+
+const REMEDY_UNAUTHORIZED = "run /mode reload (with the project trusted again, or with another configuration)";
 
 function stripUndefined(o: Record<string, unknown> | object): void {
 	const r = o as Record<string, unknown>;

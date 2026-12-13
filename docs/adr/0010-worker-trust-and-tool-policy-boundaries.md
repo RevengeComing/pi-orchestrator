@@ -92,9 +92,14 @@ boundary.
     1.10.0: `trustStore.get(cwd) ?? !hasTrustRequiringProjectResources(cwd)`), and `.pi/mode-manager/` is not such a
     resource. `ctx.isProjectTrusted()` alone is therefore not evidence of approval.
   - The project config is used only with `ctx.isProjectTrusted()` **and** an explicit approval: a saved affirmative
-    decision in Pi's trust store (`/trust`, nearest entry) or `--approve`/`-a`. Session-only trust is not accepted
-    until its provenance is observable through Pi's API.
-  - The config and its prompt files must resolve (realpath) inside `<cwd>/.pi/mode-manager/`.
+    decision in Pi's trust store (`/trust`, nearest entry) or `--approve`/`-a` as parsed by Pi's own `parseArgs`
+    (an option value such as `--name --approve` is not approval; ambiguous command lines never grant trust).
+    Session-only trust is not accepted until its provenance is observable through Pi's API.
+  - The config and its prompt files must resolve (realpath) inside `<cwd>/.pi/mode-manager/`; failed
+    canonicalization or an inaccessible entry blocks instead of falling back.
+  - Project activation (including manual recovery) and restoration require a fresh authorized lookup selecting
+    the same project path. Deletion, source switching, missing authorization callbacks and lookup errors do not
+    authorize restoration. These are activation checks, not continuous monitoring of trust revocation.
   - Strict and orchestrated sessions never consult it; workers always receive `--mode-config` (ADR-0003 §8). This is
     independent of the worker `trusted` setting above.
 - `worker.noSkills` / per-repo `skills: false` passes `--no-skills`.

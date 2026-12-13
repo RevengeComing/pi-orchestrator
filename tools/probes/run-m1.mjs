@@ -156,8 +156,11 @@ function contextOrAbort(ev, pi) {
 }
 const reached = (pi, kind, ev) => pi.reports(kind).some((r) => ev.denyT !== undefined && r.t > ev.denyT && (ev.allowT === undefined || r.t < ev.allowT));
 
+const { judgeTui } = await import("./lib/tui-evidence.mjs");
+const invoked = new Set(); // every cell that ran must record a verdict (missing evidence is an ERROR)
 async function probe(id, title, fn) {
 	if (only && !only.has(id)) return;
+	invoked.add(id);
 	mock.reset();
 	const since = Date.now();
 	try {
@@ -472,19 +475,29 @@ await probe("R21", "BLOCKED(CONFIG_INVALID, explicit missing config): SDK sessio
 	record("R21", "BLOCKED(CONFIG_INVALID, explicit missing config): SDK session.prompt()", v, ev);
 });
 
-// Interactive TUI path (pseudo-terminal)
-await probe("R22", "BLOCKED(CONFIG_INVALID): interactive TUI prompt (pseudo-terminal)", async () => {
-	const r = spawnSync(process.execPath, [join(PROBES_DIR, "tui-mm.mjs")], { env: process.env, encoding: "utf8", timeout: 120000 });
-	const line = (r.stdout ?? "").split("\n").find((l) => l.includes(" R22 ")) ?? "";
-	let ev = {};
-	try {
-		const j = JSON.parse((r.stdout ?? "").slice(0, (r.stdout ?? "").lastIndexOf("}") + 1));
-		ev = { controlRequests: j.control.requests, denyRequests: j.deny.requests, denyBlocked: j.deny.blocked };
-	} catch {
-		ev = { stderr: (r.stderr ?? "").slice(-500), stdout: (r.stdout ?? "").slice(-500) };
-	}
-	record("R22", "BLOCKED(CONFIG_INVALID): interactive TUI prompt (pseudo-terminal)", line.split(" ")[0] || "ERROR", ev);
-});
+// Interactive TUI path (pseudo-terminal): R22 and R23 run in tools/probes/tui-mm.mjs, which prints one
+// "TUI_RESULTS <json>" line with independent verdicts and evidence and exits non-zero unless both PASS.
+if (!only || only.has("R22") || only.has("R23")) {
+	invoked.add("R22");
+	invoked.add("R23");
+	const R22_TITLE = "BLOCKED(CONFIG_INVALID): interactive TUI prompt (pseudo-terminal)";
+	const R23_TITLE = "shortcuts registered in session_start (key, /mode reload, Pi /reload, stale handlers, project trust)";
+	const r = spawnSync(process.execPath, [join(PROBES_DIR, "tui-mm.mjs")], { env: process.env, encoding: "utf8", timeout: 240000 });
+	// Verdicts are accepted only with complete, well-typed evidence that agrees with them and with the exit status
+	// (tools/probes/lib/tui-evidence.mjs); otherwise ERROR.
+	const judged = judgeTui({ stdout: r.stdout, status: r.status });
+	const tail = judged.R22.verdict === "ERROR" || judged.R23.verdict === "ERROR" ? { signal: r.signal, stderr: (r.stderr ?? "").slice(-500), stdout: (r.stdout ?? "").slice(-500) } : {};
+	const r22 = judged.R22;
+	record(
+		"R22",
+		R22_TITLE,
+		r22.verdict,
+		r22.verdict === "ERROR"
+			? { ...r22.evidence, ...tail }
+			: { controlRequests: r22.evidence.control.requests, denyRequests: r22.evidence.deny.requests, denyBlocked: r22.evidence.deny.blocked, exitStatus: r.status },
+	);
+	record("R23", R23_TITLE, judged.R23.verdict, { ...judged.R23.evidence, ...(judged.R23.verdict === "ERROR" ? tail : {}) });
+}
 
 // ================================================================ M1 additional evidence
 await probe("DS1", "control: DeepSeek built-in implementation reaches the mock when it is the mode model", async (since) => {
@@ -896,10 +909,87 @@ await projectBlocked("I17b", "trusted project config symlinked outside .pi/mode-
 	args: ["--approve"],
 });
 
+// ---------------------------------------------------------------- review fixes (findings 1-3)
+await probe("I18", "'--approve' consumed as another option's value (--name --approve) is not approval; a real --approve is", async () => {
+	const out = {};
+	await withMM({ configFlag: false, prepare: (ad) => writeProject(ad), args: ["--name", "--approve"] }, async (pi) => {
+		out.consumed = { state: mmStates(pi).at(-1), notice: (await uiNotifications(pi)).some((m) => m.includes(IGNORED_NOTICE)), sessionName: (await pi.send({ type: "get_state" })).data?.sessionName };
+	});
+	await withMM({ configFlag: false, prepare: (ad) => writeProject(ad), args: ["--name", "x", "--approve"] }, async (pi) => {
+		out.control = { state: mmStates(pi).at(-1), binding: reports(pi, "mm-state").at(-1)?.binding };
+	});
+	const pass = out.consumed.state === "DISABLED" && out.consumed.notice && out.consumed.sessionName === "--approve" && out.control.state === "READY" && out.control.binding === "build";
+	record("I18", "'--approve' consumed as another option's value (--name --approve) is not approval; a real --approve is", pass ? "PASS" : "FAIL", out);
+});
+
+await probe("I19", "/mode reload in DISABLED is rejected with Pi's /reload instruction; state stays DISABLED (unmanaged)", async () => {
+	await withMM({ configFlag: false }, async (pi, ad, cfgPath) => {
+		const out = { before: mmStates(pi).at(-1) };
+		writeFileSync(join(ad.dir, "mode-manager.json"), readFileSync(cfgPath));
+		const n = (await uiNotifications(pi)).length;
+		await pi.send({ type: "prompt", message: "/mode reload" });
+		await sleep(800);
+		const msgs = (await uiNotifications(pi)).slice(n);
+		out.reloadMessages = msgs;
+		out.after = mmStates(pi).at(-1);
+		const pass = out.before === "DISABLED" && out.after === "DISABLED" && msgs.some((m) => m.includes("Pi's /reload")) && !msgs.some((m) => /configuration reloaded|BLOCKED/.test(m));
+		record("I19", "/mode reload in DISABLED is rejected with Pi's /reload instruction; state stays DISABLED (unmanaged)", pass ? "PASS" : "FAIL", out);
+	});
+});
+
+await projectBlocked("I17c", "trusted project with a '.pi' symlink loop (ELOOP) → BLOCKED(CONFIG_INVALID); the valid global config is not used", {
+	prepare: (ad, cfgPath) => (symlinkSync(join(ad.work, ".pi"), join(ad.work, ".pi")), writeFileSync(join(ad.dir, "mode-manager.json"), readFileSync(cfgPath))),
+	args: ["--approve"],
+});
+
+await probe("I14b", "strict session with --mode-config is unaffected by a broken project '.pi' (symlink loop)", async () => {
+	await withMM({ strict: true, prepare: (ad) => symlinkSync(join(ad.work, ".pi"), join(ad.work, ".pi")), args: ["--approve"] }, async (pi) => {
+		const out = { state: mmStates(pi).at(-1), binding: reports(pi, "mm-state").at(-1)?.binding };
+		record("I14b", "strict session with --mode-config is unaffected by a broken project '.pi' (symlink loop)", out.state === "READY" && out.binding === "plan" ? "PASS" : "FAIL", out);
+	});
+});
+
+const I20_TITLE = "BLOCKED(PROTOCOL_UNSUPPORTED) survives /mode reload with an invalid and then a valid config (restart required)";
+await probe("I20", I20_TITLE, async (since) => {
+	await withMM(
+		{ args: ["--mode-protocol", "99", "--mode-instance", "Zm9vYmFyYmF6cXV4MTIzND"], prepare: (_ad, cfgPath) => writeFileSync(cfgPath, "{ broken") },
+		async (pi, _ad, cfgPath) => {
+			const out = { boot: mmStates(pi).at(-1) };
+			const n = (await uiNotifications(pi)).length;
+			await prompt(pi, "/mode reload");
+			await sleep(800);
+			out.afterInvalid = mmStates(pi).at(-1);
+			writeFileSync(cfgPath, JSON.stringify(mmConfig()));
+			await prompt(pi, "/mode reload");
+			await sleep(1500);
+			out.afterValid = mmStates(pi).at(-1);
+			out.states = mmStates(pi);
+			out.messages = (await uiNotifications(pi)).slice(n);
+			out.okEntries = (await transitionEntries(pi)).filter((e) => e.ok === true).length;
+			out.requests = totalRequests(since);
+			const B = "BLOCKED:PROTOCOL_UNSUPPORTED";
+			const pass =
+				out.boot === B && out.afterInvalid === B && out.afterValid === B && out.states.indexOf(B) >= 0 && out.states.slice(out.states.indexOf(B)).every((x) => x === B) &&
+				out.messages.some((m) => m.includes("restart Pi")) && out.okEntries === 0 && out.requests === 0;
+			record("I20", I20_TITLE, pass ? "PASS" : "FAIL", out);
+		},
+	);
+});
+
 await Promise.race([mock.close(), sleep(2000)]);
+for (const id of invoked) {
+	if (!results.some((r) => r.id === id)) record(id, "(no verdict recorded)", "ERROR", { missing: "verdict" });
+}
 const out = { piVersion: release.version, ranAt: new Date().toISOString(), results };
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(out, null, 2));
 const counts = results.reduce((a, r) => ((a[r.verdict] = (a[r.verdict] ?? 0) + 1), a), {});
 console.log(`\nPi release under test: ${release.version}`);
 console.log("Summary:", JSON.stringify(counts));
-process.exit(0);
+// Exit status: 0 only if every cell that ran recorded its expected verdict. Expected non-PASS verdicts are listed
+// here explicitly (docs/COMPATIBILITY.md): R15 is OPEN by design (another extension's direct modelRegistry.complete
+// call is outside the guarantee, ADR-0010 §4 / M0 D15). Any other verdict, an expected exception that changes, or a
+// cell that ran without recording a verdict (missing evidence) fails the run.
+const EXPECTED_NON_PASS = { R15: "OPEN" };
+const unexpected = results.filter((r) => r.verdict !== (EXPECTED_NON_PASS[r.id] ?? "PASS")).map((r) => `${r.id}:${r.verdict}`);
+if (unexpected.length) console.log("Unexpected verdicts:", unexpected.join(", "));
+process.exit(unexpected.length ? 1 : 0); // missing verdicts were recorded as ERROR above

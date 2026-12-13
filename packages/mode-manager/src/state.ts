@@ -64,6 +64,13 @@ export const RECOVERABLE_BY_MODE_COMMAND: ReadonlySet<BlockCode> = new Set<Block
 	"COMMIT_UNKNOWN",
 ]);
 
+/** Codes that only a restart clears (ADR-0002 §3.3): absorbing in the reducer; `/mode reload` cannot leave them. */
+export const RESTART_REQUIRED: ReadonlySet<BlockCode> = new Set<BlockCode>(["PI_UNSUPPORTED", "PI_CAPABILITY_MISSING", "PROTOCOL_UNSUPPORTED"]);
+
+export function restartRequired(state: ManagerState): boolean {
+	return state.s === "BLOCKED" && RESTART_REQUIRED.has(state.code);
+}
+
 export type ManagerEvent =
 	| { type: "init-begin" }
 	| { type: "transition-begin"; target: string; token: string }
@@ -88,6 +95,7 @@ export function bindingOf(state: ManagerState): Binding | undefined {
 /** Pure reducer. Invalid events are rejected with the state unchanged. */
 export function reduce(state: ManagerState, ev: ManagerEvent): ReduceResult {
 	const reject = (reason: string): ReduceResult => ({ ok: false, state, reason });
+	if (restartRequired(state)) return reject(`BLOCKED(${(state as Blocked).code}) requires a restart`);
 	switch (ev.type) {
 		case "init-begin":
 			if (state.s === "DISABLED") return reject("disabled");
@@ -175,6 +183,28 @@ export function canTransition(state: ManagerState, p: RuntimeProbe): boolean {
 
 export function canRecover(state: ManagerState, p: RuntimeProbe): boolean {
 	return state.s === "BLOCKED" && RECOVERABLE_BY_MODE_COMMAND.has(state.code) && runtimeIdle(p);
+}
+
+/**
+ * `/mode reload` per state (ADR-0002 §3.2). DISABLED: no in-process initialization (Pi's /reload); INITIALIZING and
+ * TRANSITIONING: reject; restart-required BLOCKED: reject (§3.3). RUNNING defers the re-apply.
+ */
+export function reloadPermitted(state: ManagerState): { ok: true } | { ok: false; message: string } {
+	if (state.s === "DISABLED") {
+		return {
+			ok: false,
+			message:
+				"the mode manager is DISABLED (no configuration was found at startup); /mode reload cannot initialize it. " +
+				"Run Pi's /reload (or restart Pi) to start with the new configuration.",
+		};
+	}
+	if (state.s === "INITIALIZING" || state.s === "TRANSITIONING") {
+		return { ok: false, message: `/mode reload is not possible while ${state.s}; retry when it has finished` };
+	}
+	if (restartRequired(state)) {
+		return { ok: false, message: `BLOCKED(${(state as Blocked).code}) cannot be cleared by /mode reload; restart Pi (${(state as Blocked).remedy})` };
+	}
+	return { ok: true };
 }
 
 /** States in which provider requests and prompts are permitted (subject to binding checks). */

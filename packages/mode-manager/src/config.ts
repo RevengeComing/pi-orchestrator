@@ -2,7 +2,7 @@
  * Mode configuration: schema, loading, static validation, hashing (spec §5.2–§5.3, ADR-0002 §8).
  * The configuration file is never written by this extension.
  */
-import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Static, Type } from "typebox";
@@ -158,6 +158,8 @@ export interface ConfigLocation {
 	source?: ConfigSource;
 	/** Project configs only: canonical directory that the config and its prompt files must resolve inside. */
 	containmentRoot?: string;
+	/** Project configs only: why the containment root could not be canonicalized (⇒ CONFIG_UNREADABLE). */
+	containmentError?: string;
 	ignoredProject?: IgnoredProject;
 	/** Default locations that were considered (for the DISABLED notice). */
 	searched?: string[];
@@ -178,20 +180,19 @@ export interface LocateInput {
 export const PROJECT_CONFIG_DIR = join(".pi", "mode-manager");
 export const PROJECT_CONFIG_FILE = join(PROJECT_CONFIG_DIR, "config.json");
 
+/** Only ENOENT/ENOTDIR are genuine absence; any other error means "something is there but not accessible". */
+function isAbsence(e: unknown): boolean {
+	const code = (e as NodeJS.ErrnoException)?.code;
+	return code === "ENOENT" || code === "ENOTDIR";
+}
+
+/** Whether a directory entry exists at `p` (not followed). Inaccessible (EACCES, ELOOP, …) counts as present. */
 function present(p: string): boolean {
 	try {
 		lstatSync(p); // a dangling symlink counts as present (and is then rejected), never as absent
 		return true;
-	} catch {
-		return false;
-	}
-}
-
-function canonical(p: string): string {
-	try {
-		return realpathSync(p);
-	} catch {
-		return resolve(p);
+	} catch (e) {
+		return !isAbsence(e);
 	}
 }
 
@@ -220,13 +221,19 @@ export function locateConfig(input: LocateInput): ConfigLocation {
 			ignoredProject: { path: projectPath, code: decision.code, detail: decision.detail },
 		};
 	}
-	return {
-		path: projectPath,
-		explicit: false,
-		source: "project",
-		containmentRoot: join(canonical(resolve(cwd)), PROJECT_CONFIG_DIR),
-		searched,
-	};
+	let root: string;
+	try {
+		root = join(realpathSync(resolve(cwd)), PROJECT_CONFIG_DIR); // canonical containment root; no lexical fallback
+	} catch (e) {
+		return {
+			path: projectPath,
+			explicit: false,
+			source: "project",
+			containmentError: `cannot canonicalize the project directory ${resolve(cwd)}: ${(e as Error).message}`,
+			searched,
+		};
+	}
+	return { path: projectPath, explicit: false, source: "project", containmentRoot: root, searched };
 }
 
 /** Canonical path of `p` if it resolves (realpath) strictly inside `root`. */
@@ -249,6 +256,13 @@ export function containedRealpath(
 
 export function loadConfig(loc: ConfigLocation): ConfigLoadResult {
 	let readPath = loc.path;
+	const unreadable = (message: string): ConfigLoadResult => ({
+		status: "invalid",
+		path: loc.path,
+		explicit: loc.explicit,
+		errors: [{ level: "error", code: "CONFIG_UNREADABLE", message }],
+	});
+	if (loc.containmentError) return unreadable(loc.containmentError);
 	if (loc.containmentRoot) {
 		const c = containedRealpath(loc.path, loc.containmentRoot);
 		if (!c.ok) {
@@ -265,7 +279,15 @@ export function loadConfig(loc: ConfigLocation): ConfigLoadResult {
 		}
 		readPath = c.real;
 	}
-	if (!existsSync(readPath)) {
+	let absent = false;
+	try {
+		statSync(readPath); // follows symlinks
+	} catch (e) {
+		// Only genuine absence counts; a dangling link, a loop or an inaccessible path is unreadable configuration.
+		if (present(readPath)) return unreadable(`cannot access ${loc.path}: ${(e as Error).message}`);
+		absent = true;
+	}
+	if (absent) {
 		if (!loc.explicit) return { status: "absent", path: loc.path };
 		return {
 			status: "invalid",

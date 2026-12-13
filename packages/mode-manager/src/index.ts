@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getAgentDir, ProjectTrustStore, VERSION } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, parseArgs, ProjectTrustStore, VERSION } from "@earendil-works/pi-coding-agent";
 import { checkCtxCapabilities, checkPiCapabilities, checkVersion, type CompatResult } from "./compat.ts";
 import { type ConfigLoadResult, type ConfigLocation, type LoadedConfig, loadConfig, locateConfig } from "./config.ts";
 import { type ConfigState, ModeManager, type StartReason } from "./manager.ts";
@@ -81,11 +81,22 @@ export default function modeManagerExtension(pi: ExtensionAPI): void {
 					ctxTrusted: typeof ctx.isProjectTrusted === "function" && ctx.isProjectTrusted() === true,
 					savedDecision: () => new ProjectTrustStore(getAgentDir()).get(ctx.cwd),
 					argv: process.argv,
+					parse: parseArgs,
 				}),
 		});
 	const loadState = (ctx: ExtensionContext): ConfigState => {
 		const loc = locate(ctx);
 		return toConfigState(loadConfig(loc), loc);
+	};
+	/**
+	 * Activation-time eligibility of a project configuration: the lookup, with Pi's current trust, still selects a
+	 * project configuration at the same path (a deleted file, revoked trust or a different source is not eligible).
+	 * This is a check at activation boundaries, not continuous trust-revocation monitoring.
+	 */
+	const authorize = (ctx: ExtensionContext, cs: ConfigState): boolean => {
+		const loc = locate(ctx);
+		const path = cs.status === "ok" ? cs.config.path : cs.path;
+		return loc.source === "project" && loc.path === path && loc.containmentError === undefined;
 	};
 
 	// Flags are registered even when compatibility fails, so Pi does not report unknown options.
@@ -242,6 +253,8 @@ export default function modeManagerExtension(pi: ExtensionAPI): void {
 			extensionVersion: extensionVersion(),
 			compat,
 			hooks: testHooks(),
+			reloadConfig: () => loadState(ctxRef ?? ctx),
+			authorize: (cs) => authorize(ctxRef ?? ctx, cs),
 		});
 		mgr.publish();
 		const initHold = Number(process.env.PI_MODE_MANAGER_TEST_HOOKS === "1" ? (process.env.PI_MODE_MANAGER_TEST_INIT_HOLD_MS ?? 0) : 0);

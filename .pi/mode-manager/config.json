@@ -2,10 +2,22 @@
   "schema": 1,
   "defaultMode": "plan",
   "restoreSessionMode": true,
-  "allowManualOverride": false,
-  "allowedProviders": ["anthropic", "deepseek", "openai-codex"],
-  "shortcuts": { "openSelector": "alt+m", "nextMode": "alt+n" },
-  "cycleOrder": ["plan", "build", "test", "review"],
+  "allowManualOverride": true,
+  "allowedProviders": [
+    "anthropic",
+    "deepseek",
+    "openai-codex"
+  ],
+  "shortcuts": {
+    "openSelector": "alt+m",
+    "nextMode": "alt+n"
+  },
+  "cycleOrder": [
+    "plan",
+    "build",
+    "test",
+    "review"
+  ],
   "modes": {
     "plan": {
       "label": "Plan",
@@ -14,7 +26,13 @@
       "modelId": "claude-opus-5-5",
       "thinkingLevel": "high",
       "promptFile": "prompts/plan.md",
-      "tools": ["read", "grep", "find", "ls"],
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "codemode"
+      ],
       "color": "accent"
     },
     "build": {
@@ -24,7 +42,15 @@
       "modelId": "claude-opus-5-5",
       "thinkingLevel": "medium",
       "promptFile": "prompts/build.md",
-      "tools": ["read", "grep", "find", "ls", "edit", "write", "bash"],
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "edit",
+        "write",
+        "bash"
+      ],
       "color": "success"
     },
     "test": {
@@ -34,7 +60,15 @@
       "modelId": "deepseek-flash",
       "thinkingLevel": "high",
       "promptFile": "prompts/test.md",
-      "tools": ["read", "grep", "find", "ls", "edit", "write", "bash"],
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "edit",
+        "write",
+        "bash"
+      ],
       "color": "warning"
     },
     "review": {
@@ -44,8 +78,15 @@
       "modelId": "gpt-6.3-astra",
       "thinkingLevel": "high",
       "promptFile": "prompts/review.md",
-      "tools": ["read", "grep", "find", "ls"],
-      "optionalTools": ["git_diff"],
+      "tools": [
+        "read",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "optionalTools": [
+        "git_diff"
+      ],
       "color": "error"
     }
   }

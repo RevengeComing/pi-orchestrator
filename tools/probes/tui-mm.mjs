@@ -8,6 +8,7 @@ const { rmSync, writeFileSync } = await import("node:fs");
 const { join, resolve } = await import("node:path");
 const { startMock } = await import("./lib/mock-llm.mjs");
 const { makeAgentDir, PROBES_DIR, piRelease } = await import("./lib/env.mjs");
+const { judgeTui, r22Verdict, r23Checks, r23Verdict } = await import("./lib/tui-evidence.mjs");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const release = piRelease();
@@ -65,12 +66,7 @@ async function runTui(validConfig) {
 const control = await runTui(true);
 const deny = await runTui(false);
 console.log(JSON.stringify({ control, deny }, null, 2));
-const verdict =
-	control.ready && control.requests >= 1 && deny.blocked && deny.requests === 0
-		? "PASS"
-		: control.requests >= 1 && deny.blocked
-			? "FAIL"
-			: "INVALID";
+const verdict = r22Verdict({ control, deny });
 console.log(`${verdict} R22 interactive TUI prompt (real mode manager)`);
 
 // ---------------------------------------------------------------- R23: shortcuts registered in session_start
@@ -150,7 +146,15 @@ async function r23Explicit() {
 	const r = { boot: stateNow() };
 	r.initial = await press(tui, ALT("n"));
 	writeFileSync(cfgPath, JSON.stringify(r23Config({ openSelector: null, nextMode: "alt+j" })));
+	const outAt = tui.out.length;
+	const reloadAt = Date.now();
 	await typeLine(tui, "/mode reload");
+	const reloadText = tui.out.slice(outAt).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+	r.modeReload = {
+		// the command really ran: its result notice is on screen, and the hash change re-applied the mode exactly once
+		notice: /\/mode reload: configuration reloaded; mode \w+ re-applied/.test(reloadText),
+		transitions: mock.marks.filter((m) => m.t >= reloadAt && m.state === "deny:TRANSITIONING").length,
+	};
 	r.afterModeReload = { newKey: await press(tui, ALT("j")), oldKey: await press(tui, ALT("n")) };
 	await typeLine(tui, "/reload");
 	r.afterPiReload = { state: stateNow(), oldKey: await press(tui, ALT("n")), newKey: await press(tui, ALT("j")), newKeyAgain: await press(tui, ALT("j")) };
@@ -176,17 +180,14 @@ async function r23Project(trusted) {
 
 const r23 = { explicit: await r23Explicit(), trustedProject: await r23Project(true), untrustedProject: await r23Project(false) };
 console.log(JSON.stringify({ r23 }, null, 2));
-const e = r23.explicit;
-const r23checks = {
-	keyWorks: e.boot === "allow:READY" && e.initial === 1,
-	modeReloadKeepsShortcuts: e.afterModeReload.newKey === 0 && e.afterModeReload.oldKey === 1,
-	piReloadReplaces: e.afterPiReload.state === "allow:READY" && e.afterPiReload.oldKey === 0 && e.afterPiReload.newKey === 1 && e.afterPiReload.newKeyAgain === 1,
-	noEffectAfterReloadToNone: e.afterReloadToNone.state === "allow:READY" && e.afterReloadToNone.staleKey === 0 && e.handlerErrors === 0,
-	trustedProject: r23.trustedProject.boot === "allow:READY" && r23.trustedProject.transitions === 1,
-	untrustedProject: r23.untrustedProject.boot === "allow:DISABLED" && r23.untrustedProject.transitions === 0,
-};
-const r23verdict = !e.boot?.startsWith("allow:READY") ? "INVALID" : Object.values(r23checks).every(Boolean) ? "PASS" : "FAIL";
+const r23checks = r23Checks(r23);
+const r23verdict = r23Verdict(r23);
 console.log(JSON.stringify({ r23checks }));
 console.log(`${r23verdict} R23 shortcuts registered in session_start (key, /mode reload, Pi /reload, stale handlers, project trust)`);
+// Machine-readable result for run-m1.mjs: one line, independent evidence per cell. Exit status is non-zero unless both
+// cells PASS (INVALID, FAIL and missing evidence all count as failures).
+const stdout = `TUI_RESULTS ${JSON.stringify({ R22: { verdict, evidence: { control, deny } }, R23: { verdict: r23verdict, evidence: { ...r23, checks: r23checks } } })}`;
+console.log(stdout);
+const judged = judgeTui({ stdout, status: verdict === "PASS" && r23verdict === "PASS" ? 0 : 1 });
 await Promise.race([mock.close(), sleep(1000)]);
-process.exit(0);
+process.exit(judged.R22.verdict === "PASS" && judged.R23.verdict === "PASS" ? 0 : 1);
