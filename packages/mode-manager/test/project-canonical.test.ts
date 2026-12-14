@@ -12,13 +12,13 @@ import { baseConfig } from "./helpers.ts";
 const failFor = new Set<string>();
 vi.mock("node:fs", async (orig) => {
 	const real = await orig<typeof import("node:fs")>();
-	const realpathSyncMock = Object.assign(
-		(p: fs.PathLike, o?: unknown) => {
+	// the source canonicalizes with realpathSync.native (ADR-0011); failures are injected into both entry points
+	const inject = <F extends (p: fs.PathLike, o?: never) => string>(f: F) =>
+		((p: fs.PathLike, o?: unknown) => {
 			if (failFor.has(String(p))) throw Object.assign(new Error(`EIO: injected realpath failure '${p}'`), { code: "EIO" });
-			return real.realpathSync(p, o as never);
-		},
-		{ native: real.realpathSync.native },
-	);
+			return f(p, o as never);
+		}) as F;
+	const realpathSyncMock = Object.assign(inject(real.realpathSync as never), { native: inject(real.realpathSync.native as never) });
 	return { ...real, realpathSync: realpathSyncMock, default: { ...real, realpathSync: realpathSyncMock } };
 });
 

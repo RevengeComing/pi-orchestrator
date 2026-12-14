@@ -3,6 +3,7 @@
 - Status: **Accepted** (revision 3, final; approved 2026-12-11 with decisions E1–E3 and corrections C1–C8;
   clarifications R1–R3 applied 2026-12-11)
 - Date: 2026-12-11
+- Amended 2026-12-14 by ADR-0011: macOS with Docker Desktop is supported (§2.1); verification per platform (§4).
 - Verified locally: Docker Engine 28.1.1, Compose v2.35.1, Fedora 40; context `default` →
   `unix:///var/run/docker.sock`; `DOCKER_HOST` unset
 - Scope: trusted local development repositories. No Podman, Kubernetes, remote engines, network sandbox, or general
@@ -45,6 +46,16 @@ environments are preserved.
 - **Not a security boundary**: a local engine does not prevent containers from reaching production systems over the
   network. The guard prevents the orchestrator from *operating* on a non-local engine; it does not restrict what
   containers connect to.
+
+
+**Amendment 2026-12-14 (ADR-0011 §2.7, decision P8).** On macOS the only supported engine is **Docker Desktop**:
+the context must be Docker Desktop's (`desktop-linux`, or `default` when it points to Docker Desktop's socket),
+the endpoint a local `unix://` socket owned by the user (e.g. `~/.docker/run/docker.sock`), and `docker info` must
+positively identify Docker Desktop (operating system "Docker Desktop", `OSType linux`). Colima, OrbStack, Rancher
+Desktop and Podman machines ⇒ `ENGINE_UNSUPPORTED` (future targets). Engine identity re-validation is unchanged.
+Bind mounts work only from Docker Desktop's file-sharing paths, ownership and permission mapping go through the
+Desktop VM, and published ports reach the host loopback through Desktop's proxy. These behaviours are verified in
+M5 before they are relied on.
 
 ### 2.2 Project identity and explicit inputs
 
@@ -242,3 +253,6 @@ A running worker's process environment never changes after spawn. Endpoint data 
 - A volume re-created under the same name with a different `CreatedAt` ⇒ `ENV_OWNERSHIP_UNCERTAIN`.
 - Representative integration environment: PostgreSQL, Redis, and Kafka (Kafka via a repository `endpointSetup`
   for advertised listeners). A Go test reaches all three through `PIORCH_EP_*`; two worktrees run simultaneously.
+
+**Amendment 2026-12-14.** Every item above is verified on Linux with Docker Engine and on macOS with Docker
+Desktop. Hosted macOS CI runners do not provide Docker Desktop, so the macOS run is a local release gate.

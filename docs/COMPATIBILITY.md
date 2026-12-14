@@ -6,6 +6,8 @@
 > `npm run check-host-pins` and `npm run probes` before supporting any new Pi version.
 
 - Pi: **1.9.1** (M0 and M1), **1.10.0** (validated 2026-12-12, §7); managed install, Node 22.24.0, Fedora 40
+- Platforms (amended 2026-12-14, ADR-0011): Linux and macOS are first-class. §1–§7 are **Linux (Fedora 40)**
+  evidence; §8 is the per-platform status, the macOS evidence and the reconciliation of the Linux evidence
 - Host packages shipped: `pi-coding-agent`, `pi-ai`, `pi-agent-core`, `pi-tui` = `1.9.1`; `typebox` = `1.3.27`
   (`npm run check-host-pins` passes)
 - Harness: `tools/probes/` — run with `npm run probes` (results in `tools/probes/results/m0-results.json`)
@@ -252,5 +254,56 @@ Requested by the user. Procedure per ADR-0001 C1/C2: review changes, bump pins, 
 Only difference: P13 now lists two installed releases (`1.10.0`, `1.9.1`), so a rollback target exists. The rollback
 procedure itself remains undocumented and untested.
 
-**Decision**: `SUPPORTED_PI_VERSIONS = ["1.9.1", "1.10.0"]`. The harness targets 1.10.0 by default (the pinned version).
+**Decision**: `SUPPORTED_PI_VERSIONS = ["1.9.1", "1.10.0"]` (Linux evidence). *Amended 2026-12-14 (ADR-0011 §2.1):
+support is per platform: Linux 1.9.1 and 1.10.0, macOS 1.10.0 only (§8).* The harness targets 1.10.0 by default (the pinned version).
 `PI_PROBE_RELEASE=1.9.1` re-runs the evidence on 1.9.1 while that release remains installed.
+
+## 8. Platforms: status per platform and evidence reconciliation (2026-12-14, ADR-0011)
+
+Final macOS evidence: git `5303e2c` + uncommitted changes (51 files, diff hash `68186f4e424d…`, identical in all three
+result files), macOS 26.2 (25C56) arm64, Node 24.12.0, Pi 1.10.0, Seatbelt `hardened+mach-allowlist` (profile hash
+`06abaac53b46…`), 2026-12-14T00:17–00:22Z.
+
+Rules (ADR-0011 §2.9): a guarantee is claimed for a platform only with **native** evidence on that platform, for the
+revision in question. Every result file written since 2026-12-14 records its environment (git revision, dirty state
+with a diff hash, OS, architecture, Node, Pi, sandbox backend, sandbox preflight). Older files lack it and are
+identified by `ranAt` and the git history below.
+
+### 8.1 Linux (Fedora 40): reconciliation of the earlier reports
+
+| Evidence | Artifact | Revision | Status |
+|---|---|---|---|
+| M0 suite on 1.9.1 / 1.10.0: 56 probes, verdicts in §2/§7 | `results/m0-results-1.9.1.json` (2026-12-12T10:32Z), `results/m0-results.json` (2026-12-13T16:24Z) | working tree before commit `a16883e` (committed 2026-12-13 16:44Z with these files) | **historical**, artifact-backed |
+| M1 suite, 56 cells (55 PASS, R15 OPEN) on 1.9.1 / 1.10.0 | `results/m1-results-1.9.1.json` (2026-12-12T10:49Z), `results/m1-results.json` (2026-12-13T16:29Z) | same | **historical**, artifact-backed |
+| M1 cells **R23, I11–I20, I14b, I17b, I17c** (14 cells) "PASS on 1.9.1 and 1.10.0, 69 PASS" (§6) | **none committed**: both committed M1 files predate these cells and contain 56 cells | working tree of commit `3c05eb3` (2026-12-13 19:35Z), which also changed the mode manager and `run-m1.mjs` | **reported, not artifact-backed**. The prose claim stands as a historical report, but it is not verification of any recorded revision |
+| anything on the current revision (`5303e2c` + the uncommitted cross-platform changes: probe harness, mode-manager `realpathSync.native`) | — | — | **not verified on Linux** |
+
+There is no contradiction between "complete Fedora runs" and "14 unverified cells": the complete 69-cell Fedora
+runs were reported in prose for a working tree that was never recorded as a result file. **Consequence:** Linux is a
+supported platform on the basis of historical evidence. "Verified on both platforms" requires the mandatory native
+Fedora rerun of the current revision (decision P5): M0, M1 (all 70 cells), the feasibility probes (`locks-abstract`,
+`procs` /proc branch, `fs`, `pty`) and the Linux isolation-gap probe. The results go to `tools/probes/results/`
+**without** overwriting the historical files: `results/linux/` from now on.
+
+### 8.2 macOS (native)
+
+| Item | Result | Artifact |
+|---|---|---|
+| unit + typecheck | 311 PASS, 1 skipped (the case-sensitive-volume containment test, which runs on Linux) | — |
+| M0 suite under Seatbelt | 43 PASS, D8/D8e VACUOUS, D15 OPEN, behaviour findings identical; verdicts identical to the Fedora file for all 56 probes; C2 = `EPERM` (backend `seatbelt`) | `results/darwin/m0-results.json` |
+| M1 suite under Seatbelt | 69 PASS, R15 OPEN (expected), incl. R22/R23 (TUI via `lib/pty.mjs`) and the 14 cells of §8.1 | `results/darwin/m1-results.json` |
+| feasibility probes | 107 PASS, 0 FAIL, 45 INFO (14 probe runs, incl. process inspection and occupancy inside the test profile, lock-ownership negative control); see `docs/CROSS_PLATFORM_FEASIBILITY.md` §4 | `results/darwin/feasibility-results.json` |
+
+macOS-specific limitations: ADR-0011 §2.3 (lock-file deletion/replacement window, nominal poll plus pre-operation
+checks), §2.4 (no start time, environment or process-specific lock ownership: only re-verified live children are signalled;
+orphans are resolved manually, an explicit v1 limitation), §2.5 (firmlink spellings fail closed for configuration authorization), §2.9 (test
+isolation residuals; `sandbox-exec` deprecation policy; the test sandbox is not a general-purpose sandbox).
+
+### 8.3 Status
+
+| Platform | Pi | Mode manager (M1) | Fail-closed matrix (M0/M1) | Orchestrator (M2+) |
+|---|---|---|---|---|
+| Linux | 1.10.0, 1.9.1 | supported (historical evidence, §8.1) | verified historically; current revision pending the Fedora rerun | not implemented |
+| macOS | 1.10.0 | supported (native evidence, §8.2) | verified natively on the recorded revision | not implemented |
+| macOS | 1.9.1 | **unverified**: refused with `PI_UNSUPPORTED` unless `PI_HARNESS_ALLOW_UNTESTED_PI=1` | not run | — |
+

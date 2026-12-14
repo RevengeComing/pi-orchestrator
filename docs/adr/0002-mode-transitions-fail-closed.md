@@ -4,6 +4,7 @@
   scoped by session class (§6.1). Until the M0 gate passes, documentation must describe request blocking as
   "best-effort, unverified".
 - Date: 2026-12-11
+- Amended 2026-12-14 by ADR-0011: §7.1 isolation is per platform (Linux network namespace, macOS Seatbelt); evidence is per platform.
 - Pi version verified: 1.9.1
 
 ## 1. Context
@@ -372,6 +373,15 @@ All automated probes and tests run **without external network access** and with 
 
 Built-in provider implementations are exercised by pointing them at the mock via a temporary `models.json`
 `baseUrl` override (or `registerProvider(id, {baseUrl})` from a test extension) inside `--agent-dir <tmp>`.
+
+
+**Amendment 2026-12-14 (ADR-0011 §2.8).** Item 1 applies per platform. Linux: unchanged (user+network namespace,
+`PROBE_SANDBOX_BACKEND=netns`). macOS: Seatbelt (`sandbox-exec`) with a profile that denies every network operation
+except loopback TCP to mock sockets that the launcher binds and passes in, denies LaunchServices, launchd job
+creation and Apple Events, restricts mach-lookup to an allowlist, and is verified by a preflight in every run. A missing backend or a failed preflight
+⇒ the suite refuses to run; egress logging (item 2) is never a substitute. Positive control C2 must fail with the
+backend's enforcing error (`ENETUNREACH` / `EPERM`). The gate (§7.3) is evaluated per platform; results live in
+`tools/probes/results/` (Linux) and `tools/probes/results/darwin/` and record the exact environment.
 
 ### 7.2 Matrix (every deny cell must show **0** post-deny HTTP requests, WebSocket frames, egress attempts and faux calls)
 

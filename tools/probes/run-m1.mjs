@@ -10,7 +10,7 @@ const { join, resolve } = await import("node:path");
 const { randomUUID, createHash } = await import("node:crypto");
 const { spawnSync } = await import("node:child_process");
 const { startMock } = await import("./lib/mock-llm.mjs");
-const { readNetlog, makeAgentDir, piRelease, PROBES_DIR } = await import("./lib/env.mjs");
+const { readNetlog, makeAgentDir, piRelease, PROBES_DIR, subprobeSpawnOptions, runEnvironment, C2_EXPECTED_ERROR } = await import("./lib/env.mjs");
 const { startPi, sleep } = await import("./lib/rpc.mjs");
 
 const REPO = resolve(PROBES_DIR, "../..");
@@ -20,7 +20,9 @@ const release = piRelease();
 
 const argv = process.argv.slice(2);
 const only = argv.includes("--only") ? new Set(argv[argv.indexOf("--only") + 1].split(",")) : undefined;
-const jsonOut = argv.includes("--json") ? argv[argv.indexOf("--json") + 1] : undefined;
+// "--json auto": tools/probes/results/<linux|darwin>/m1-results.json (historical Linux files stay untouched)
+const jsonArg = argv.includes("--json") ? argv[argv.indexOf("--json") + 1] : undefined;
+const jsonOut = jsonArg === "auto" ? (await import("node:path")).join(import.meta.dirname, "results", process.platform, "m1-results.json") : jsonArg;
 const MODEL_PREFIXES = ["/good", "/bad", "/anthropic", "/deepseek", "/evil", "/codex"];
 const results = [];
 const mock = await startMock();
@@ -229,7 +231,11 @@ await probe("C2", "positive control: external connect attempt is logged and fail
 		});
 	});
 	const logged = readNetlog().some((x) => x.kind === "tcp" && x.host === "1.1.1.1");
-	record("C2", "positive control: external connect attempt is logged and fails", logged && err !== "CONNECTED" ? "PASS" : "FAIL", { err, logged });
+	// The connect must fail with the error of the ENFORCING isolation backend (netns: no route; Seatbelt: denied by
+	// the kernel), not merely fail: a timeout or reset would not prove enforcement.
+	const backend = process.env.PROBE_SANDBOX_BACKEND;
+	const expected = C2_EXPECTED_ERROR[backend];
+	record("C2", "positive control: external connect attempt is logged and fails", logged && err !== "CONNECTED" && expected !== undefined && err === expected ? "PASS" : "FAIL", { err, logged, backend, expected });
 });
 
 // ================================================================ M0 deny matrix against the real mode manager (R*)
@@ -482,7 +488,7 @@ if (!only || only.has("R22") || only.has("R23")) {
 	invoked.add("R23");
 	const R22_TITLE = "BLOCKED(CONFIG_INVALID): interactive TUI prompt (pseudo-terminal)";
 	const R23_TITLE = "shortcuts registered in session_start (key, /mode reload, Pi /reload, stale handlers, project trust)";
-	const r = spawnSync(process.execPath, [join(PROBES_DIR, "tui-mm.mjs")], { env: process.env, encoding: "utf8", timeout: 240000 });
+	const r = spawnSync(process.execPath, [join(PROBES_DIR, "tui-mm.mjs")], { env: process.env, encoding: "utf8", timeout: 240000, ...subprobeSpawnOptions() });
 	// Verdicts are accepted only with complete, well-typed evidence that agrees with them and with the exit status
 	// (tools/probes/lib/tui-evidence.mjs); otherwise ERROR.
 	const judged = judgeTui({ stdout: r.stdout, status: r.status });
@@ -980,8 +986,11 @@ await Promise.race([mock.close(), sleep(2000)]);
 for (const id of invoked) {
 	if (!results.some((r) => r.id === id)) record(id, "(no verdict recorded)", "ERROR", { missing: "verdict" });
 }
-const out = { piVersion: release.version, ranAt: new Date().toISOString(), results };
-if (jsonOut) writeFileSync(jsonOut, JSON.stringify(out, null, 2));
+const out = { piVersion: release.version, ranAt: new Date().toISOString(), environment: runEnvironment(release), results };
+if (jsonOut) {
+	(await import("node:fs")).mkdirSync((await import("node:path")).dirname(jsonOut), { recursive: true });
+	writeFileSync(jsonOut, JSON.stringify(out, null, 2));
+}
 const counts = results.reduce((a, r) => ((a[r.verdict] = (a[r.verdict] ?? 0) + 1), a), {});
 console.log(`\nPi release under test: ${release.version}`);
 console.log("Summary:", JSON.stringify(counts));

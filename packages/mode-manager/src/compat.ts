@@ -1,7 +1,21 @@
 /**
  * Runtime compatibility checks (ADR-0001 C2, spec §5.7). Never "try anyway".
  */
-export const SUPPORTED_PI_VERSIONS: readonly string[] = ["1.9.1", "1.10.0"];
+/**
+ * Pi versions with native compatibility evidence, per platform (ADR-0011 §2.1, docs/COMPATIBILITY.md §8). A version is
+ * supported on a platform only with native evidence there: Pi 1.9.1 was validated on Linux only. Other platforms have
+ * no tested versions (Windows is out of scope); untested combinations need PI_HARNESS_ALLOW_UNTESTED_PI=1.
+ * This table is the mode manager's only platform-dependent code (it has no platform module).
+ */
+export const SUPPORTED_PI_VERSIONS_BY_PLATFORM: Readonly<Record<string, readonly string[]>> = {
+	linux: ["1.9.1", "1.10.0"],
+	darwin: ["1.10.0"],
+};
+export function supportedPiVersions(platform: string = process.platform): readonly string[] {
+	return SUPPORTED_PI_VERSIONS_BY_PLATFORM[platform] ?? [];
+}
+/** Supported versions on the current platform. */
+export const SUPPORTED_PI_VERSIONS: readonly string[] = supportedPiVersions();
 export const ALLOW_UNTESTED_ENV = "PI_HARNESS_ALLOW_UNTESTED_PI";
 
 export type CompatResult =
@@ -33,21 +47,25 @@ const REGISTRY_CAPABILITIES = [
 	"getRegisteredNativeProvider",
 ] as const;
 
-export function remedy(version: string): string {
+export function remedy(version: string, platform: string = process.platform): string {
+	const tested = supportedPiVersions(platform);
 	return (
-		`Install a pi-mode-manager release that supports Pi ${version}, or keep Pi at a tested version ` +
-		`(${SUPPORTED_PI_VERSIONS.join(", ")}; do not run "pi update" until a compatible release exists), or set ` +
+		`Install a pi-mode-manager release that supports Pi ${version} on ${platform}, or keep Pi at a version tested on ` +
+		`${platform} (${tested.length ? tested.join(", ") : "none"}; do not run "pi update" until a compatible release exists), or set ` +
 		`${ALLOW_UNTESTED_ENV}=1 to run with capability checks only (guarantees are then reported as unverified).`
 	);
 }
 
-export function checkVersion(version: string, env: NodeJS.ProcessEnv): CompatResult {
-	if (SUPPORTED_PI_VERSIONS.includes(version)) return { ok: true, untested: false };
+export function checkVersion(version: string, env: NodeJS.ProcessEnv, platform: string = process.platform): CompatResult {
+	const tested = supportedPiVersions(platform);
+	if (tested.includes(version)) return { ok: true, untested: false };
 	if (env[ALLOW_UNTESTED_ENV] === "1") return { ok: true, untested: true };
 	return {
 		ok: false,
 		code: "PI_UNSUPPORTED",
-		message: `pi-mode-manager: Pi ${version} is not a tested version (tested: ${SUPPORTED_PI_VERSIONS.join(", ")}). ${remedy(version)}`,
+		message:
+			`pi-mode-manager: Pi ${version} is not a tested version on ${platform} ` +
+			`(tested on ${platform}: ${tested.length ? tested.join(", ") : "none"}). ${remedy(version, platform)}`,
 	};
 }
 

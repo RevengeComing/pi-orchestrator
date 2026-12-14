@@ -3,6 +3,7 @@
 - Status: **Accepted** (revision 3, final; approved 2026-12-11 with corrections W1–W6 and decisions on §5;
   cross-ADR alignment with ADR-0005 rev 3 and ADR-0006 rev 3 applied)
 - Date: 2026-12-11
+- Amended 2026-12-14 by ADR-0011: process identity, group and cwd inspection through the platform `ProcessInspector` (§3.2, §3.4, §3.6, §6).
 - Pi version verified: 1.9.1
 - Revision 2 changes: corrected shutdown semantics (M0 P8); control-Pi session lifecycle; process groups and
   signals; evaluation of in-process SDK sessions (option B′); explicit worker state machine; launcher and version
@@ -91,6 +92,17 @@ C is blocked.
   `/proc/<pid>/cmdline` contains `--mode-instance <instanceId>`. After a crash between spawn and identity
   persistence, the instance id alone is used for discovery.
 
+
+**Amendment 2026-12-14 (ADR-0011 §2.4).** `/proc` above is the Linux implementation of the platform
+`ProcessInspector`. On macOS no start time is available (`/bin/ps` is setuid and unusable in the test sandbox), and
+lsof cannot establish which process owns a `flock` lock (ADR-0011 M5). The controller therefore signals on macOS only
+its own **live children**, and only after re-verifying them immediately before each signal (ADR-0011 §2.4 rule 1). A
+missing `exit` event does not prove that libuv has not already reaped the child. Processes from a previous
+controller instance are never signalled automatically there (ADR-0011 §2.4). On Linux, orphans keep the identity rule
+above, and when the record's session lock probes *held*, its owner (socket inode ↔ fd) must be the same pid. The
+registry field `startTime` becomes `startToken` (`null` on macOS). Process groups (`detached: true` ⇒ `setsid`) and
+`kill(-pgid)` are POSIX and shared; a group is re-verified as non-empty immediately before each signal.
+
 ### 3.3 RPC client
 
 - Our own client. The exported `RpcClient` is not used (E5).
@@ -176,6 +188,14 @@ crashed ────────────┘   (unexpected exit or stdout EOF
   - In every case, tool side effects (files, processes, external calls) that happened before termination are of
     unknown extent and are never rolled back or replayed automatically.
 
+
+**Amendment 2026-12-14 (ADR-0011 §2.4, §2.6, §2.7).** Reaping check 2 uses `ProcessInspector.table()`. Check 3 uses
+the filesystem-aware `cwdHolders()`, which decides containment by directory identity (identity walk, Linux bind-mount
+aliases of descendants, identity-changing filesystems ⇒ unknown) and never reports "empty" when any process cannot
+be classified. `ok:false` ⇒ the check "cannot be performed" ⇒ `quarantined`, as above. Reservations of records from
+a previous controller are additionally subject to the workspace-identity evidence of ADR-0011 §2.7. No automatic
+release on uncertain evidence.
+
 ### 3.5 Control-Pi lifecycle (E7)
 
 | Control event | Behaviour |
@@ -212,6 +232,12 @@ instance (ADR-0005):
   3. If ownership cannot be verified (pid reused, `/proc` unreadable, cmdline mismatch), the orchestrator **never**
      signals the process. The user terminates it manually and runs `/orch recheck`.
   4. When all orphans are resolved, dispatch is enabled.
+
+
+**Amendment 2026-12-14 (ADR-0011 §2.4).** "Ownership verified" in step 2 means the platform identity rule. On
+macOS ownership of a process from a previous controller can never be verified, so `/session stop --orphan` refuses
+there. The orphan is listed (pid, pgid, argv match, cwd, lock probe) as diagnostics, and the user terminates it and
+runs `/orch recheck`.
 
 ## 4. Consequences
 
@@ -250,3 +276,6 @@ instance (ADR-0005):
   the abort is acknowledged, and an abort acknowledgement without `agent_settled` (must not count as confirmed).
 - Idle eligibility of a freshly initialized worker with zero runs.
 - RPC client unit tests (§3.3) pass without a real Pi.
+
+**Amendment 2026-12-14 (ADR-0011 §5).** Every item above is verified natively on **both** Linux and macOS. The
+RSS and startup measurements are recorded per platform, and `maxWorkers` is confirmed for both.

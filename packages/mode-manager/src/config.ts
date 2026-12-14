@@ -223,7 +223,9 @@ export function locateConfig(input: LocateInput): ConfigLocation {
 	}
 	let root: string;
 	try {
-		root = join(realpathSync(resolve(cwd)), PROJECT_CONFIG_DIR); // canonical containment root; no lexical fallback
+		// canonical containment root; no lexical fallback. realpath.native returns the on-disk spelling on case- and
+		// normalization-insensitive volumes (APFS); the JS realpath keeps the caller's spelling (ADR-0011 §5).
+		root = join(realpathSync.native(resolve(cwd)), PROJECT_CONFIG_DIR);
 	} catch (e) {
 		return {
 			path: projectPath,
@@ -236,14 +238,18 @@ export function locateConfig(input: LocateInput): ConfigLocation {
 	return { path: projectPath, explicit: false, source: "project", containmentRoot: root, searched };
 }
 
-/** Canonical path of `p` if it resolves (realpath) strictly inside `root`. */
+/**
+ * Canonical path of `p` if it resolves (native realpath) strictly inside `root`. A string comparison of canonical
+ * paths: different spellings of one object that keep different canonical strings (macOS firmlinks under
+ * /System/Volumes/Data) are rejected, never accepted (fail closed).
+ */
 export function containedRealpath(
 	p: string,
 	root: string,
 ): { ok: true; real: string } | { ok: false; kind: "unresolvable" | "outside"; message: string } {
 	let real: string;
 	try {
-		real = realpathSync(p);
+		real = realpathSync.native(p);
 	} catch (e) {
 		return { ok: false, kind: "unresolvable", message: `cannot resolve ${p}: ${(e as Error).message}` };
 	}

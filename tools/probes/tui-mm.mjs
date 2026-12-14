@@ -3,7 +3,7 @@
 // Control: valid configuration ⇒ READY; a typed prompt must produce >= 1 request.
 import { ensureSandbox } from "./lib/env.mjs";
 ensureSandbox();
-const { spawn } = await import("node:child_process");
+const { spawnPty } = await import("./lib/pty.mjs");
 const { rmSync, writeFileSync } = await import("node:fs");
 const { join, resolve } = await import("node:path");
 const { startMock } = await import("./lib/mock-llm.mjs");
@@ -33,7 +33,7 @@ async function runTui(validConfig) {
 		"--no-skills", "--no-prompt-templates", "--no-context-files", "--no-session", "--tui-mode", "regular",
 		"--mode-config", validConfig ? cfgPath : "/nonexistent/mm.json",
 	].map((a) => `'${a}'`).join(" ");
-	const child = spawn("script", ["-qfec", `stty cols 120 rows 40; exec ${piCmd}`, "/dev/null"], {
+	const child = spawnPty(`stty cols 120 rows 40; exec ${piCmd}`, {
 		cwd: ad.work,
 		env: { ...process.env, TERM: "xterm-256color", PROBE_MOCK_URL: mock.url },
 		stdio: ["pipe", "pipe", "pipe"],
@@ -96,7 +96,7 @@ function startTui(ad, extraArgs) {
 		release.bin, "--agent-dir", ad.dir, "--offline", "--no-extensions", "-e", TRIGGER, "-e", MODE_MANAGER,
 		"--no-skills", "--no-prompt-templates", "--no-context-files", "--no-session", "--tui-mode", "regular", ...extraArgs,
 	].map((a) => `'${a}'`).join(" ");
-	const child = spawn("script", ["-qfec", `stty cols 120 rows 40; exec ${piCmd}`, "/dev/null"], {
+	const child = spawnPty(`stty cols 120 rows 40; exec ${piCmd}`, {
 		cwd: ad.work,
 		env: { ...process.env, TERM: "xterm-256color", PROBE_MOCK_URL: mock.url },
 		stdio: ["pipe", "pipe", "pipe"],

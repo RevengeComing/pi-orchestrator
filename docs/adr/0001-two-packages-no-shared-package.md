@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (approved in principle with clarifications C1–C6, incorporated below)
 - Date: 2026-12-11
+- Amended 2026-12-14 by ADR-0011 (Linux and macOS first-class): C2 platform gate; compatibility claims per platform.
 - Pi version verified: 1.9.1
 
 ## Context
@@ -80,6 +81,15 @@ Each package runs a compatibility check before doing anything else (mode manager
 
 Event names cannot be feature-detected (`pi.on` accepts any string), so event semantics are covered by the version
 gate plus M0 probes, not by runtime detection.
+
+
+**Amendment 2026-12-14 (ADR-0011 §2.1, §2.9).** Compatibility claims are **per platform** (Linux, macOS). The
+orchestrator's C2 checks additionally reject any other platform with `PLATFORM_UNSUPPORTED`; the mode manager has no
+platform gate. A Pi version is "supported" on a platform only with native evidence on that platform, and the runtime gate is
+per platform (`SUPPORTED_PI_VERSIONS_BY_PLATFORM`: Linux 1.9.1 and 1.10.0, macOS 1.10.0; Pi 1.9.1 on macOS is
+unverified and refused unless `PI_HARNESS_ALLOW_UNTESTED_PI=1`); the Node
+version Pi runs on is recorded with each evidence run (the Pi installer did not install `pi-node` on the macOS host,
+so Pi ran on system Node 24.12 there).
 
 ### C3. Incompatible wire protocol versions fail closed
 

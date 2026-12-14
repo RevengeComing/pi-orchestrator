@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (revision 3, final; approved 2026-12-11 with decisions T1–T3 and corrections G1–G5)
 - Date: 2026-12-11
+- Amended 2026-12-14 by ADR-0011: personal Linux or macOS workstation (§1); Docker Desktop wording (§3); platform isolation options (§5.9).
 - Revision 2 changes: explicit threat model and capability table for same-user agents; guarantee classes aligned
   with ADR-0002 §6.1; extension, MCP and project-trust rules verified against Pi 1.9.1 docs; context files as
   untrusted input; environment scrubbing at two levels (worker process, per bash command); optional git push guard;
@@ -28,6 +29,11 @@
   contain everything), ADR-0008 §2.9 and ADR-0009 §7 (secrets are protected from other users, not from same-user
   agents).
 
+
+**Amendment 2026-12-14 (ADR-0011).** "Personal Fedora workstation" reads "personal Linux or macOS workstation". The
+absence of an OS sandbox applies to both. The macOS Seatbelt profile of ADR-0011 §2.8 is test infrastructure only
+and is not a worker sandbox.
+
 ## 2. Threat model
 
 | Considered | Not considered (non-goals for v1) |
@@ -48,6 +54,11 @@
 - run `git push`, `gh`, cloud CLIs, and `kubectl` if credentials are reachable;
 - run Docker commands. **If the user is in the `docker` group, that is root-equivalent on the host**: privileged
   containers, host mounts. Rootless Docker limits this to the user's own privileges.
+
+
+**Amendment 2026-12-14 (ADR-0011 §2.7).** With Docker Desktop on macOS, Docker access gives root inside the
+Desktop VM plus read/write access to the shared host paths (default `/Users`). That is not root on the host, but it
+is still far beyond the worker's intended reach. The same "not prevented" statement applies.
 
 ## 4. Guarantee levels
 
@@ -199,6 +210,10 @@ Running workers under bubblewrap, rootless Podman, or a separate UID with only t
 several guard rails into boundaries (filesystem, credentials, Docker). It requires a separate ADR. The current
 design keeps the worker spawn in one place (ADR-0004 §3.2) so a wrapper can be added later. No OS sandbox, separate
 UID, network sandbox, daemon, database, regex shell filtering, or other security infrastructure is part of v1.
+
+
+**Amendment 2026-12-14 (ADR-0011).** Future worker isolation options per platform: bubblewrap or rootless Podman on
+Linux; Seatbelt profiles or a separate user on macOS. Each needs its own ADR. None is part of v1.
 
 ## 6. Consequences
 

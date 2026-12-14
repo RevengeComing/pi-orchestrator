@@ -27,6 +27,7 @@ export function targetVersion() {
 
 export function ensureSandbox() {
 	if (process.env.PROBE_SANDBOXED === "1") return;
+	if (process.platform === "darwin") return ensureSeatbelt();
 	const check = spawnSync("unshare", ["--user", "--map-root-user", "--net", "true"]);
 	if (check.status !== 0) {
 		console.error("FATAL: user+network namespaces unavailable (unshare failed). Probes refuse to run on the host network.");
@@ -50,6 +51,7 @@ export function ensureSandbox() {
 			env: {
 				...process.env,
 				PROBE_SANDBOXED: "1",
+				PROBE_SANDBOX_BACKEND: "netns",
 				PI_PROBE_RELEASE: version,
 				PATH: `${piNode}:${process.env.PATH ?? ""}`,
 				PI_MANAGED_INSTALL_ROOT: join(agentRoot, "install"),
@@ -60,6 +62,90 @@ export function ensureSandbox() {
 		},
 	);
 	process.exit(r.status ?? 1);
+}
+
+/**
+ * macOS backend: Seatbelt (`sandbox-exec`), kernel-enforced, unprivileged, no host firewall change. The launcher
+ * (lib/seatbelt-launch.mjs) binds the mock sockets, writes the hardened profile (lib/seatbelt.mjs), runs a preflight
+ * inside it and refuses to run (exit 2) unless every isolation check holds; then it re-executes this script inside
+ * the sandbox with the same environment contract as the Linux backend.
+ */
+function ensureSeatbelt() {
+	if (!existsSync("/usr/bin/sandbox-exec")) {
+		console.error("FATAL: /usr/bin/sandbox-exec unavailable. Probes refuse to run without enforced network isolation.");
+		process.exit(2);
+	}
+	const netlog = join(mkdtempSync(join(tmpdir(), "pi-probe-netlog-")), "netlog.jsonl");
+	const agentRoot = join(homedir(), ".pi", "agent");
+	const version = targetVersion();
+	if (!existsSync(join(agentRoot, "install", "releases", version, "node_modules", ".bin", "pi"))) {
+		console.error(`FATAL: Pi release ${version} is not installed under ${join(agentRoot, "install", "releases")}.`);
+		process.exit(2);
+	}
+	const piNode = join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "pi-node", "current", "bin");
+	const r = spawnSync(process.execPath, [join(HERE, "seatbelt-launch.mjs"), process.argv[1], ...process.argv.slice(2)], {
+		stdio: "inherit",
+		env: {
+			...process.env,
+			PROBE_SANDBOXED: "1",
+			PROBE_SANDBOX_BACKEND: "seatbelt",
+			PI_PROBE_RELEASE: version,
+			PATH: `${piNode}:${process.env.PATH ?? ""}`,
+			PI_MANAGED_INSTALL_ROOT: join(agentRoot, "install"),
+			PROBE_NETLOG: netlog,
+			NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${NETLOG_MODULE}`.trim(),
+			PI_OFFLINE: "1",
+		},
+	});
+	process.exit(r.status ?? 1);
+}
+
+/** Expected error of the C2 positive control (external connect) per isolation backend. */
+export const C2_EXPECTED_ERROR = { netns: "ENETUNREACH", seatbelt: "EPERM" };
+
+/**
+ * spawn options for a sub-probe (tui-probe, tui-mm) that starts its own mock: on macOS the remaining inherited mock
+ * sockets are passed on as fds 3…; on Linux nothing changes.
+ */
+export function subprobeSpawnOptions() {
+	const rest = (process.env.PROBE_MOCK_FDS ?? "").split(",").filter(Boolean).map(Number);
+	if (!rest.length) return {};
+	return {
+		stdio: ["pipe", "pipe", "pipe", ...rest],
+		env: { ...process.env, PROBE_MOCK_FDS: rest.map((_, i) => 3 + i).join(",") },
+	};
+}
+
+/** Exact environment of a verification run (recorded in every result file). */
+export function runEnvironment(release) {
+	const git = (...a) => spawnSync("git", a, { cwd: join(PROBES_DIR, "..", ".."), encoding: "utf8" }).stdout?.trim() ?? "";
+	const status = git("status", "--porcelain", "--untracked-files=all");
+	const diff = spawnSync("git", ["diff", "HEAD", "--binary"], { cwd: join(PROBES_DIR, "..", ".."), maxBuffer: 256 << 20 }).stdout ?? Buffer.alloc(0);
+	let os;
+	if (process.platform === "darwin") {
+		const v = (k) => spawnSync("/usr/bin/sw_vers", [k], { encoding: "utf8" }).stdout.trim();
+		os = { name: v("-productName"), version: v("-productVersion"), build: v("-buildVersion") };
+	} else {
+		let pretty = "";
+		try {
+			pretty = readFileSync("/etc/os-release", "utf8").match(/^PRETTY_NAME="?([^"\n]*)/m)?.[1] ?? "";
+		} catch {}
+		os = { name: pretty || process.platform };
+	}
+	return {
+		gitRevision: git("rev-parse", "HEAD"),
+		gitDirty: status.length > 0,
+		gitDirtyFiles: status ? status.split("\n").length : 0,
+		gitDiffSha256: status ? createHash("sha256").update(diff).update(status).digest("hex") : null,
+		os: { platform: process.platform, kernel: spawnSync("uname", ["-sr"], { encoding: "utf8" }).stdout.trim(), ...os },
+		arch: process.arch,
+		node: process.version,
+		pi: release?.version,
+		hostVersions: release?.hostVersions,
+		sandboxBackend: process.env.PROBE_SANDBOX_BACKEND ?? null,
+		sandboxProfile: process.env.PROBE_SEATBELT_PROFILE ?? null,
+		sandboxPreflight: process.env.PROBE_SANDBOX_PREFLIGHT ? JSON.parse(process.env.PROBE_SANDBOX_PREFLIGHT) : null,
+	};
 }
 
 export function piRelease() {

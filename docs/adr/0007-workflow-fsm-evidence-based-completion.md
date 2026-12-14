@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (revision 3, final; approved 2026-12-11 with decisions Q1–Q3 and corrections F1–F6)
 - Date: 2026-12-11
+- Amended 2026-12-14 by ADR-0011: §5.4 process check through the platform `ProcessInspector`.
 - Revision 3 changes: fingerprint v2 (independent index and worktree hashing, symlinks not followed, framed
   serialization, unborn HEAD, recursive submodules); final verification must be a non-mutating gate after the last
   possible mutation; practical quiescence; command-stage interruption; path-based validation; per-iteration
@@ -152,6 +153,13 @@ The cwd scan is a **conservative heuristic**, not proof. Processes with cwd else
 containers writing to bind mounts, editors, and other users are not detected. No filesystem monitoring or sandbox is
 introduced in v1.
 
+
+**Amendment 2026-12-14 (ADR-0011 §2.4, §2.6).** The process check uses the filesystem-aware `cwdHolders()` (containment
+by directory identity; unknown ⇒ not quiescent). The run's own idle worker is excluded only when it is a verified
+process: on both platforms, a live child of the current controller, re-verified as in ADR-0011 §2.4 rule 1. Executable names for `quiescence.ignore` come from the platform table. On macOS, lsof's
+command-name field may be truncated, so how the untruncated name is obtained is an M6 verification item, and a name
+that cannot be established exactly is never ignored. An incomplete scan (`ok:false`) is "not quiescent".
+
 ## 6. Command stages: execution and interruption
 
 - Spawned in their own process group with filtered env, `cwd` = worktree, argv without a shell. The spawn follows the
@@ -170,6 +178,17 @@ introduced in v1.
 | spawn error | `failure: SPAWN_ERROR` |
 
 Residue keeps the worktree reservation `reserved` or `quarantined` per ADR-0004/0006 until explicit recovery.
+
+
+**Amendment 2026-12-14 (ADR-0011 §2.4, clarification C2).** Command processes hold no Pi session lock and carry no
+`--mode-instance` argument. While the spawning controller lives, they are its live children. The timeout and kill
+rules above apply on both platforms after the re-verification of ADR-0011 §2.4 rule 1. After a controller restart:
+- **Linux:** a command process is verified by pid, start time and `PI_ORCH_COMMAND_INSTANCE` in `/proc/<pid>/environ`.
+- **macOS:** a command process can never be verified, because neither start time nor environment is available.
+
+In both cases the stage is `interrupted`, the worktree reservation stays `reserved` until reaping succeeds (else
+`quarantined`), nothing unverified is signalled, and the run waits for `/run resolve`. No command supervision
+mechanism is added in v1.
 
 ## 7. Approvals
 

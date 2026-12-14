@@ -4,7 +4,8 @@ Configuration-defined engineering modes for [Pi](https://docs.pi.dev). Each mode
 thinking level, tool allowlist and instructions. Switching applies and **verifies** all of them; anything that
 cannot be applied exactly is refused instead of being silently substituted.
 
-Standalone: works in any Pi 1.9.1 or 1.10.0 session without the orchestrator.
+Standalone: works without the orchestrator in Pi 1.9.1 or 1.10.0 on Linux and Pi 1.10.0 on macOS (supported versions are
+per platform; see below).
 
 ## Guarantees and limits
 
@@ -12,7 +13,7 @@ Standalone: works in any Pi 1.9.1 or 1.10.0 session without the orchestrator.
 |---|---|
 | Enforced | exact provider/model/thinking/tool application with read-back verification; no fallback model or provider; no clamped thinking levels; prompts and provider requests denied while initializing, switching, or blocked |
 | Enforced | tool allowlist (active set, prompt tool list, and a `tool_call` gate that also covers nested calls) |
-| Verified scope | request blocking proven on Pi **1.9.1 and 1.10.0** for 23 request paths over HTTP/SSE, and for `openai-codex` over SSE on the tested paths (see `docs/COMPATIBILITY.md`) |
+| Verified scope | request blocking proven for 23 request paths over HTTP/SSE (Linux: Pi **1.9.1 and 1.10.0**; macOS: Pi **1.10.0**), and for `openai-codex` over SSE on the tested paths (see `docs/COMPATIBILITY.md`) |
 | Guard rail | path policies on Pi's file tools (advisory when `bash` is allowed) |
 | Not provided | containment of `bash`; blocking of model calls made directly by **other extensions** (interactive sessions with other extensions are best-effort); WebSocket transports (`openai-codex` with `transport` ≠ `"sse"`) |
 
@@ -21,7 +22,7 @@ contacts a provider to "test" credentials: "credentials configured" only means P
 
 ## Install
 
-Requires Pi **1.9.1 or 1.10.0** (each validated with the full compatibility suite). Other versions are refused with an actionable error (`PI_UNSUPPORTED`). For testing only,
+Requires a Pi version validated natively on your platform with the full compatibility suite: **Linux: 1.9.1 or 1.10.0; macOS: 1.10.0** (Pi 1.9.1 on macOS is unverified). Other version/platform combinations are refused with an actionable error (`PI_UNSUPPORTED`). For testing only,
 `PI_HARNESS_ALLOW_UNTESTED_PI=1` runs capability checks only, and guarantees are then reported as unverified.
 
 Try it for one session without installing:

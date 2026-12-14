@@ -2,9 +2,11 @@
 
 - Status: **Final draft for approval** (consistency-audited 2026-12-11). Implementation of Milestone 1 starts only
   after explicit authorization.
-- Target platform: Pi **1.10.0** (managed install; 1.9.1 also validated), Node 22.24, Fedora 40, Docker Engine 28.1 / Compose 2.35,
-  git 2.49, tmux 3.5a.
-- Normative sources: **ADR-0001 … ADR-0010** (all Accepted) and `docs/COMPATIBILITY.md` (Milestone 0 evidence).
+- Target platforms (amended 2026-12-14, ADR-0011): **Linux and macOS, both first-class**. Pi **1.10.0** (managed
+  install; 1.9.1 also validated). Linux evidence: Fedora 40, Node 22.24, Docker Engine 28.1 / Compose 2.35, git 2.49,
+  tmux 3.5a. macOS evidence: macOS 26.2 arm64 (APFS), Node 24.12, git 2.50, Docker Desktop (M5). A platform guarantee
+  is claimed only with native evidence on that platform (ADR-0011 §2.9).
+- Normative sources: **ADR-0001 … ADR-0011** (ADR-0011 accepted, final, 2026-12-14) and `docs/COMPATIBILITY.md` (Milestone 0 evidence).
   **If this document and an ADR differ, the ADR wins.** This document gives the implementation layout, the final
   schemas and commands, and the milestone plan. It cites the ADR section for every rule it does not restate.
 
@@ -20,6 +22,7 @@
 | 0008 | Docker Compose environments | Accepted |
 | 0009 | stage sessions, structured outputs, artifacts | Accepted |
 | 0010 | worker trust model, guarantee levels, environment policy, push guard | Accepted |
+| 0011 | supported platforms (Linux, macOS); platform lock and process interfaces; path identity; test isolation per platform | Accepted, final (2026-12-14) |
 
 ---
 
@@ -43,7 +46,9 @@ workers, dispatches tasks (with mode switches), streams output, answers worker d
 LLM routing or supervision; natural-language command parsing; dynamic/generated workflows; daemon or remote
 control; database; OS/network sandbox or separate UID; regex shell filtering; Podman, Kubernetes, remote Docker
 engines; shared run sessions; concurrent sessions in one worktree; attaching to running interactive Pi processes;
-automatic push, merge, deploy, or cleanup of unverified resources; Windows/macOS.
+automatic push, merge, deploy, or cleanup of unverified resources; Windows and platforms other than Linux and macOS
+(amended 2026-12-14: macOS is a first-class v1 platform, ADR-0011); Docker backends other than Docker Engine (Linux)
+and Docker Desktop (macOS).
 
 ### 1.4 Future enhancements (not part of any v1 milestone)
 
@@ -66,7 +71,11 @@ Full evidence: `docs/COMPATIBILITY.md` and the context sections of each ADR. Fac
 - Unknown CLI flags only warn (exit 0); `/command` text without an owning extension reaches the model (ADR-0003 §1).
 - stdin EOF aborts a busy worker within ~13 ms (M0 P8).
 - `--tools`/`--exclude-tools` remove tools from the registry (M0 XT1/XT2).
-- Abstract Unix socket binds are exclusive and kernel-released on process death (ADR-0006 §1).
+- Abstract Unix socket binds are exclusive and kernel-released on process death (ADR-0006 §1; Linux).
+- macOS (ADR-0011 §1): `open(O_EXLOCK)` lock files are atomic, exclusive, kernel-released and not inherited, but a
+  same-user unlink/replace allows a second owner until the holder's next check; `/bin/ps` is setuid (unusable in the
+  test sandbox), lsof/pgrep provide no start time and no argv boundaries; APFS is case- and normalization-insensitive
+  and firmlinks keep distinct canonical strings (identity = `(dev, ino)`); `fsync` is `F_FULLFSYNC`.
 - Compose normalization adds `<project>_<key>` names, reads external files during loading, and round-trips frozen
   JSON (ADR-0008 §1.1).
 
@@ -108,7 +117,8 @@ pi-model-mode/
 ├── vitest.config.ts
 ├── contracts/mode-manager/v1/      versioned fixtures (ADR-0001 C5, ADR-0003 §10); test data only
 ├── tools/check-host-pins.mjs       ADR-0001 C1 (exists)
-├── tools/probes/                   permanent compatibility regression suite (exists; changes need approval)
+├── tools/probes/                   permanent compatibility regression suite (exists; changes need approval);
+│                                   isolation backends per platform: Linux netns, macOS Seatbelt (ADR-0011 §2.8)
 ├── packages/mode-manager/          pi-mode-manager (§5)
 ├── packages/orchestrator/          pi-orchestrator (§6–§11)
 ├── examples/                       mode-manager.json, prompts/, orchestrator/config.json, workflows/feature.json,
@@ -134,7 +144,7 @@ Standalone: works in any Pi without the orchestrator. Every orchestrator-related
 ```text
 packages/mode-manager/src/
   index.ts        factory: compat check (§5.7), config load, flags, commands, shortcuts, handlers
-  compat.ts       SUPPORTED_PI_VERSIONS, capability probes, protocol constants
+  compat.ts       SUPPORTED_PI_VERSIONS_BY_PLATFORM (ADR-0011 §2.1), capability probes, protocol constants
   config.ts       TypeBox schema (§5.2), location, loading, static validation, config hash (ADR-0002 §8)
   project-trust.ts  explicit project trust for project-local configs (§5.2, ADR-0010 §5.2)
   resolve.ts      registry validation (model, auth configured, thinking supported, tools, endpoint, transport)
@@ -273,7 +283,8 @@ Flags: `--agent-mode <id>`, `--mode-strict`, `--mode-config <path>`, `--mode-den
 
 ### 5.7 Compatibility and protocol
 
-ADR-0001 C2/C3 and ADR-0002 §3.1: `SUPPORTED_PI_VERSIONS = ["1.9.1"]`, `SUPPORTED_PROTOCOLS = [1]`,
+ADR-0001 C2/C3 and ADR-0002 §3.1: supported Pi versions per platform (amended 2026-12-14, ADR-0011 §2.1):
+`SUPPORTED_PI_VERSIONS_BY_PLATFORM = { linux: ["1.9.1", "1.10.0"], darwin: ["1.10.0"] }`, `SUPPORTED_PROTOCOLS = [1]`,
 `READABLE_PROTOCOLS = [1]`; opt-in `PI_HARNESS_ALLOW_UNTESTED_PI=1` (capability checks still run; class becomes
 `controlled-unverified`).
 
@@ -295,9 +306,12 @@ packages/orchestrator/src/
   roles/control.ts  roles/worker.ts  roles/passive.ts
   config/  orchestrator.ts (schema)  repo-profile.ts  workflow.ts (schema + static validation, ADR-0007 §4)
   store/   atomic.ts (ADR-0005 §5.2)  journal.ts (§5.3, torn tail, corruption)  registry.ts  ids.ts (validation)
-  locks/   abstract.ts (bind/probe/self-check, ADR-0006 §3)  reservations.ts
+  platform/ index.ts (selection; the only reader of process.platform)  types.ts (LockBackend, ProcessInspector)
+           linux/{locks,processes}.ts  darwin/{locks,processes}.ts   (ADR-0011 §2.2–§2.4)
+  locks/   registry.ts (process-global handles, self-check loop, loss handling, ADR-0006 §3)  reservations.ts
   rpc/     framing.ts  client.ts (ADR-0004 §3.3)  ui-bridge.ts
-  workers/ supervisor.ts (spawn sequence, lifecycle, reaping, orphans; ADR-0004, ADR-0005 §4.3)  procfs.ts
+  workers/ supervisor.ts (spawn sequence, lifecycle, reaping, orphans; ADR-0004, ADR-0005 §4.3)  identity.ts
+           (platform identity rules, ADR-0011 §2.4)
   dispatch/ transaction.ts (ADR-0003 §7)  journal-view.ts (ADR-0003 §6)  ack.ts (§4–§5)  tasks.ts  recovery.ts
   env/     command-env.ts (ADR-0010 §5.4)  push-guard.ts (§5.5)
   workspace/ git.ts  worktrees.ts  fingerprint.ts (ADR-0007 §5)  quiescence.ts
@@ -368,7 +382,10 @@ packages/orchestrator/src/
 `runs/<runId>/{events.jsonl, run.json, workflow.json, artifacts/, raw/}`,
 `envs/<envId>/{override.yaml, compose.env, compose.normalized.json}`,
 `envs/by-worktree/<h>/environment.json`, `usage.jsonl`, `logs/<sessionId>/<instanceId>.stderr.log`,
-`quarantine/`. Modes 0600/0700. Identifier rules: ADR-0005 §8.
+`quarantine/`. Modes 0600/0700. Identifier rules: ADR-0005 §8. `stateDir` must be on a local filesystem of the
+platform allowlist (ADR-0011 §2.6). macOS lock files live outside `stateDir`, in
+`~/Library/Application Support/pi-orchestrator/locks/v1/{control,session,worktree}/` (ADR-0011 §2.3); Linux locks are
+abstract sockets and have no files.
 
 ### 6.5 Registry (`registry.json`, schema 1)
 
@@ -381,7 +398,8 @@ interface RegistryV1 {
     baseSha: string; createdByUs: boolean; reservation: Reservation /* ADR-0006 §4.2 */; createdAt: string }>;
   workers: Record<InstanceId, { instanceId: string; sessionId: string; worktreeId?: string;
     controllerInstanceId: string; status: "spawning" | "running" | "exited"; pid?: number; pgid?: number;
-    startTime?: string; guaranteeClass?: string; spawnedAt: string }>;
+    platform: "linux" | "darwin"; startToken?: string | null /* Linux: /proc start ticks; macOS: null (ADR-0011 §2.4) */;
+    guaranteeClass?: string; spawnedAt: string }>;
   commands: Record<CommandInstanceId, { /* same identity fields as workers, for command stages (ADR-0007 §6) */ }>;
   environments: Record<EnvId, { /* ADR-0008 §2.6 env record */ }>;
 }
@@ -436,7 +454,9 @@ Fire-and-forget UI methods are logged per session.
 
 ADR-0006: worker-held session and worktree locks (factory time, exit 75 on conflict); passive locks and refusal;
 reservation states `free | reserved | quarantined`; tri-state probes; lock-server failure handling; documented
-limits.
+limits. Lock primitive per platform behind `LockBackend` (ADR-0011 §2.3); worktree and control keys from
+`(dev, ino)`; macOS lock-root validation and descriptor/path identity checks; the macOS deletion/replacement window
+is a documented limitation.
 
 ### 7.7 Commands (control role; complete list)
 
@@ -681,6 +701,20 @@ Docker resources. No paid model calls, real provider authentication, production 
    reaches the control model (mock counter 0), **including unknown or mistyped slash commands** (e.g. `/sned …`):
    the control role's `input` handler treats any `/…` text that is not an owned command as `handled` with an error.
 10. `/send --mode` failure leaves no task message in the worker session.
+11. **Platforms (ADR-0011):** items 1–10 pass natively on Linux **and** macOS, recorded with the run environment.
+    Both lock backends pass the ADR-0011 §5 checklist (asynchronous acquisition confirmed by the kernel, K4,
+    equivalent paths, a case-sensitive volume, macOS unlink/replace detection and lock-root validation, the
+    lock-ownership negative controls). Process inspection passes inside the test sandbox on both platforms: decoy
+    rejection, incomplete scan ⇒ quarantine, no non-child ever signalled on macOS. Filesystem-aware occupancy
+    (ADR-0011 §2.6) passes for firmlinks (macOS), bind aliases of the worktree and of descendants (Linux), and deleted
+    cwd ⇒ unknown. Reservations after restart follow ADR-0011 §2.7 (each failing evidence item ⇒
+    `WORKSPACE_IDENTITY_UNKNOWN`). **Live-child signalling (ADR-0011 §2.4 rule 1, C8):** an unobserved `exit` event
+    is not treated as proof that the pid is unreaped; every signal is preceded by re-verification. Tests cover a
+    child whose exit is pending in the event loop, a simulated pid reuse (never signalled), stop/timeout/forced-stop
+    group termination, and a group whose leader exited while members remain. Refusal or quarantine applies whenever
+    identity cannot be established. Manual orphan recovery on macOS is an accepted v1 limitation. Static check: no
+    `process.platform` outside the allowed files (ADR-0011 §2.2). Release acceptance requires native Fedora and
+    native macOS runs of the release revision.
 
 ### M3 — Multiple workers and recovery
 
@@ -704,7 +738,8 @@ ADR-0008 §4 (all items, including transitive fixed ports, generated vs. global 
 external file references before loading, frozen round-trip and teardown after compose-file changes, engine changes,
 partial recovery, worker endpoint refresh, startable closure, volume re-creation detection) plus the representative
 PostgreSQL + Redis + Kafka environment (Kafka via repository `endpointSetup`) used by a Go test through `PIORCH_EP_*`,
-with two worktrees simultaneously. Reference integration scripts reject unavailable environments.
+with two worktrees simultaneously. Reference integration scripts reject unavailable environments. Verified on Linux
+(Docker Engine) and on macOS (Docker Desktop, the only supported macOS engine; ADR-0008 §2.1 amendment).
 
 ### M6 — Workflows and artifacts
 
@@ -727,8 +762,13 @@ static validation and runs end-to-end with mock providers and a temporary Go rep
 
 - Unit (vitest): reducers, validators, schemas, journal folding, fingerprints (temporary git repositories),
   framing, probes tri-state, redaction, prompt rendering (no `raw/` paths).
-- Integration: real Pi 1.9.1 with `--agent-dir <tmp>`, `--offline`, mock providers from `tools/probes` (namespace
-  isolation, egress log, request/frame counters, deny markers, positive controls, "exercised" predicates).
+- Integration: real Pi (pinned release) with `--agent-dir <tmp>`, `--offline`, mock providers from `tools/probes`
+  (enforced isolation per platform: Linux network namespace, macOS Seatbelt with preflight; egress log,
+  request/frame counters, deny markers, positive controls incl. backend-specific C2, "exercised" predicates). The
+  suites refuse to run without enforced isolation (ADR-0011 §2.8).
+- Platform matrix (ADR-0011 §2.9): routine CI on `ubuntu-24.04` and `macos-15` runners; release acceptance on native
+  Fedora and native macOS. Every result file records git revision (and dirty state), OS, architecture, Node, Pi and
+  sandbox backend.
 - Contract tests: fixtures in `contracts/mode-manager/v1/`, both directions; released fixture directories immutable.
 - Docker tests (`test:docker`): disposable projects with prefix `piorch-test-`; teardown only of resources created by
   the test, verified by labels.
@@ -785,6 +825,12 @@ enabled. Until then the conservative behaviour applies.
 | Pi pre-extension session writes enumerated (passive startup) | M2 | documented as limitation |
 | Push-guard coverage of command-line URL forms | M2 | `unprotected` classification for anything not covered |
 | Docker engine-type detection string (Podman shim) | M5 | `ENGINE_UNSUPPORTED` unless Docker Engine is positively identified |
+| Native Fedora rerun of the current revision (M0, M1 incl. R23/I11–I20, feasibility probes incl. `locks-abstract`) | before claiming both platforms | Linux claims stay tied to the historical runs (COMPATIBILITY.md §8) |
+| Linux isolation gap G1 (D-Bus/`systemd-run --user` from inside the netns) | before Linux release acceptance | reproduced and closed on Fedora, or documented as residual |
+| macOS residual G1 (IPC outside mach-lookup) | M2 | mach-lookup allowlist in force; remaining routes listed as residual (ADR-0011 §2.8) |
+| Setuid processes under another effective uid are not inspectable (both platforms) | M2 | out of scan scope; documented (ADR-0011 §2.4) |
+| macOS lsof completeness and untruncated command names | M2 / M6 | incomplete ⇒ quarantine / not quiescent |
+| Docker Desktop behaviour (file sharing, ownership mapping, published ports, identity string) | M5 | `ENGINE_UNSUPPORTED` until positively identified |
 
 ---
 
@@ -803,3 +849,5 @@ enabled. Until then the conservative behaviour applies.
 8. Tests are offline: mock providers, fake credentials, temporary repositories/remotes, disposable Docker resources.
 9. Changes to `tools/probes`, contract fixtures of released versions, or any accepted ADR require explicit approval.
 10. Documentation uses Vim in editor instructions, and uses the guarantee-level terms of ADR-0010 §4.
+11. OS-specific code only in `packages/orchestrator/src/platform/` (ADR-0011 §2.2); canonical paths with
+    `realpathSync.native`, identity with `(dev, ino)`; never claim a platform guarantee without native evidence.

@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (revision 3, final; approved 2026-12-11 with decisions D1–D5 and corrections O1–O6)
 - Date: 2026-12-11
+- Amended 2026-12-14 by ADR-0011: the lock primitive is platform-specific behind one interface (Linux: abstract sockets; macOS: `O_EXLOCK` lock files); worktree and control keys use `(dev, ino)`; macOS facts and limitations; verification on both platforms.
 - Pi version verified: 1.9.1
 
 ## 1. Context and verified facts
@@ -17,6 +18,11 @@ protection, so all protection here is **cooperative**.
 | K4 | Listening sockets created by Node/libuv on Linux are expected to be close-on-exec, so child processes do not inherit (and do not prolong) a lock | to be verified in M2 (§9) |
 | K5 | The `pi` launcher `exec`s into Node; the spawned PID is the worker Pi process | `~/.pi/agent/bin/pi` |
 | K6 | The abstract socket namespace is per **network namespace** and Linux-specific | Linux semantics |
+
+
+**Amendment 2026-12-14 (ADR-0011 §1).** K3–K6 describe the **Linux** backend. macOS facts are ADR-0011 M1–M5:
+`O_EXLOCK` lock files are atomic, exclusive, kernel-released and not inherited (K4 holds); they are scoped to the
+uid's `$HOME` filesystem rather than a network namespace (K6 does not apply).
 
 ## 2. Decisions on review (2026-12-11)
 
@@ -62,6 +68,27 @@ protection, so all protection here is **cooperative**.
     "lock unavailable" error (denial of service, never unsafe).
   - The locks are cooperative: external editors, scripts, unmanaged Pi processes (`pi --no-extensions`,
     extension not installed), and other programs ignore them. No protection against those is claimed.
+
+
+**Amendment 2026-12-14 (ADR-0011 §2.3).** The rules of this section are the shared semantics of the platform
+`LockBackend`. Linux keeps the abstract-socket names above. macOS uses
+`~/Library/Application Support/pi-orchestrator/locks/v1/<kind>/<key>.lock`, acquired by a non-blocking
+`open(O_EXLOCK)` and probed tri-state with `O_SHLOCK`. On both platforms the `worktree` key is
+`h("<dev>:<ino>")` of the worktree root directory instead of `h(realpath(worktree))`, so all spellings of one
+directory map to one lock. The macOS backend validates the lock root (owner, `0700`, no symlinks, local filesystem),
+never deletes, truncates, renames or replaces lock files, and checks that the descriptor and the path still name the
+same object (dev, ino). On both platforms the "every 10 s" self-check above is a **nominal polling interval**, not a
+guaranteed detection bound. Every handle is also checked **synchronously before every ownership-dependent operation**
+(spawn, dispatch, `/mode`, reservation change, worktree or environment mutation, signalling). A mismatch is lock
+loss, handled as above: controller read-only, worker or passive aborted, gated and quarantined. Acquisition is
+asynchronous (`LockBackend.acquire(): Promise`, ADR-0011 §2.3): the worker acquires in an async extension factory,
+which Pi awaits before the session is used, and no role proceeds as owner before kernel ownership is confirmed.
+
+Additional limitation (macOS backend): a same-user process that deletes or replaces a held lock file makes a second
+owner possible until the holder's next check, at the next ownership-dependent operation or on the nominal poll.
+Detection is not instantaneous and has no guaranteed bound. The harness never does this. Durable reservations (§4.2)
+are unaffected and still block every cooperating role. Lock files are not ownership evidence for other processes
+(lsof does not report `flock` ownership on macOS, ADR-0011 M5).
 
 ## 4. Ownership model (O1: worktree ownership across controller crashes)
 
@@ -199,6 +226,11 @@ External editors, shells and scripts; Pi processes without the extension; proces
 process group (ADR-0004 W5); Docker containers with bind mounts; processes in other network namespaces; another user
 pre-binding names.
 
+
+**Amendment 2026-12-14.** On macOS, lock files of this ADR are also unaffected by `unshare`-style namespaces; the
+"other network namespaces" item applies to Linux only. Lock files deleted or replaced by other same-user programs are
+covered by the ADR-0011 §2.3 limitation.
+
 ## 9. Verification (M2 acceptance criteria; M4 for worktree-specific cases)
 
 - Controller SIGKILL while a worker owns a worktree: passive Pi in that worktree is refused (lock held); after the
@@ -219,3 +251,8 @@ pre-binding names.
   blocks until reaping.
 - Enumerate Pi's pre-extension session writes for passive startup paths (§5.3) and record them in
   `docs/COMPATIBILITY.md`.
+
+**Amendment 2026-12-14 (ADR-0011 §5).** Every item above is verified natively on Linux and macOS. Additional
+items: equivalent-path exclusivity (case spellings, symlink aliases, macOS firmlinks, Linux bind mounts), a
+case-sensitive volume, lock-root validation, descriptor/path identity after unlink and replace (macOS), and the
+probe-interference retry (macOS). The K4 item is verified for both backends.

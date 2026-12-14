@@ -1,0 +1,969 @@
+{
+  "ranAt": "2026-12-14T00:22:04.749Z",
+  "environment": {
+    "gitRevision": "5303e2cbfc0f5f40cdcf6d994c364fe1607d4abc",
+    "gitDirty": true,
+    "gitDirtyFiles": 51,
+    "gitDiffSha256": "68186f4e424d71c3c88e39090d75215cd462db05fb0d9499a6ad4ebf7ab88140",
+    "os": {
+      "platform": "darwin",
+      "kernel": "Darwin 25.2.0",
+      "name": "macOS",
+      "version": "26.2",
+      "build": "25C56"
+    },
+    "arch": "arm64",
+    "node": "v24.12.0",
+    "pi": "1.10.0",
+    "hostVersions": {
+      "@earendil-works/pi-coding-agent": "1.10.0",
+      "@earendil-works/pi-ai": "1.10.0",
+      "@earendil-works/pi-agent-core": "1.10.0",
+      "@earendil-works/pi-tui": "1.10.0",
+      "typebox": "1.3.27"
+    },
+    "sandboxBackend": null,
+    "sandboxProfile": null,
+    "sandboxPreflight": null
+  },
+  "probes": [
+    {
+      "name": "locks-flock",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "exclusive-cross-process",
+          "status": "PASS",
+          "detail": "second process gets EAGAIN (EWOULDBLOCK) while held"
+        },
+        {
+          "id": "probe-while-held",
+          "status": "PASS",
+          "detail": "shared-lock probe (O_SHLOCK|O_NONBLOCK) reports held"
+        },
+        {
+          "id": "same-process-reopen-conflicts",
+          "status": "PASS",
+          "detail": "second open in the holding process: EAGAIN"
+        },
+        {
+          "id": "release-on-sigkill",
+          "status": "PASS",
+          "detail": "acquirable immediately after the holder is SIGKILLed"
+        },
+        {
+          "id": "not-inherited-by-descendants",
+          "status": "PASS",
+          "detail": "children 81404,81405 still alive; lock free: OK"
+        },
+        {
+          "id": "race-exactly-one-winner",
+          "status": "PASS",
+          "detail": "30 racers: 1 winner(s); losers: RESULT EAGAIN"
+        },
+        {
+          "id": "unlink-hazard-detectable",
+          "status": "PASS",
+          "detail": "after unlink another process acquired: OK; holder self-check sees: inode-replaced"
+        },
+        {
+          "id": "probe-error-is-distinct",
+          "status": "PASS",
+          "detail": "unreadable lock file ⇒ EACCES (must map to 'unknown' ⇒ held)"
+        },
+        {
+          "id": "acquire-release-cost",
+          "status": "INFO",
+          "detail": "0.017 ms per open+lock+close"
+        }
+      ]
+    },
+    {
+      "name": "locks-abstract",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "platform",
+          "status": "INFO",
+          "detail": "darwin: abstract namespace unavailable; run on Linux"
+        }
+      ]
+    },
+    {
+      "name": "locks-darwin-identity",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "root-valid",
+          "status": "PASS",
+          "detail": "owner, mode 0700, no symlinks, APFS"
+        },
+        {
+          "id": "root-wrong-mode-rejected",
+          "status": "PASS",
+          "detail": "mode 755 (want 700): /private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-home-7g9rpv/Library/Application Support/pi-orchestrator/locks/v1"
+        },
+        {
+          "id": "root-symlink-rejected",
+          "status": "PASS",
+          "detail": "symlink: /private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-home-7g9rpv/linked-root"
+        },
+        {
+          "id": "fs-type-allowlist",
+          "status": "INFO",
+          "detail": "statfs($HOME)=0x1a; /dev=0x13 (devfs, must be rejected)"
+        },
+        {
+          "id": "non-local-type-rejected",
+          "status": "PASS",
+          "detail": "devfs type is outside the allowlist"
+        },
+        {
+          "id": "equivalent-paths",
+          "status": "INFO",
+          "detail": {
+            "exact": {
+              "realpathNative": "/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-wt-jKBpGD/Repo-Worktree",
+              "realpathJs": "/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-wt-jKBpGD/Repo-Worktree",
+              "key": "c74e4d8ed4d13a3c"
+            },
+            "caseVariant": {
+              "realpathNative": "/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-wt-jKBpGD/Repo-Worktree",
+              "realpathJs": "/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-wt-jKBpGD/repo-worktree",
+              "key": "c74e4d8ed4d13a3c"
+            },
+            "symlinkAlias": {
+              "realpathNative": "/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-wt-jKBpGD/Repo-Worktree",
+              "realpathJs": "/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-wt-jKBpGD/Repo-Worktree",
+              "key": "c74e4d8ed4d13a3c"
+            },
+            "firmlink": {
+              "realpathNative": "/System/Volumes/Data/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-wt-jKBpGD/Repo-Worktree",
+              "realpathJs": "/System/Volumes/Data/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-wt-jKBpGD/Repo-Worktree",
+              "key": "c74e4d8ed4d13a3c"
+            }
+          }
+        },
+        {
+          "id": "same-key-all-aliases",
+          "status": "PASS",
+          "detail": "dev:ino key identical for exact, case, symlink and firmlink spellings"
+        },
+        {
+          "id": "realpath-native-strings",
+          "status": "INFO",
+          "detail": "2 distinct realpath.native string(s): /private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-wt-jKBpGD/Repo-Worktree | /System/Volumes/Data/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-wt-jKBpGD/Repo-Worktree"
+        },
+        {
+          "id": "path-string-not-sufficient",
+          "status": "PASS",
+          "detail": "a firmlink spelling keeps a different canonical string: identity must use dev:ino"
+        },
+        {
+          "id": "exclusive-across-equivalent-paths",
+          "status": "PASS",
+          "detail": "holder via exact path; others via exact,caseVariant,symlinkAlias,firmlink: EAGAIN,EAGAIN,EAGAIN,EAGAIN"
+        },
+        {
+          "id": "nfc-nfd-same-key",
+          "status": "PASS",
+          "detail": "NFC and NFD spellings resolve to the same object"
+        },
+        {
+          "id": "case-sensitive-distinct-objects",
+          "status": "PASS",
+          "detail": "on a case-sensitive volume 'Repo' and 'repo' are different directories with different keys"
+        },
+        {
+          "id": "case-sensitive-realpath-preserved",
+          "status": "PASS",
+          "detail": "realpath.native keeps both spellings"
+        },
+        {
+          "id": "case-sensitive-no-folding",
+          "status": "PASS",
+          "detail": "'REPO' ⇒ ENOENT"
+        },
+        {
+          "id": "case-sensitive-fs-type",
+          "status": "INFO",
+          "detail": "statfs type 0x1a (in the allowlist)"
+        },
+        {
+          "id": "selfcheck-ok",
+          "status": "PASS",
+          "detail": "fresh lock passes the self-check"
+        },
+        {
+          "id": "unlink-allows-second-owner",
+          "status": "PASS",
+          "detail": "after a same-user unlink, another acquirer gets a NEW inode (the documented hazard)"
+        },
+        {
+          "id": "unlink-detected-at-next-check",
+          "status": "PASS",
+          "detail": "holder self-check after unlink: replaced"
+        },
+        {
+          "id": "replace-detected-at-next-check",
+          "status": "PASS",
+          "detail": "holder self-check after rename-over: replaced"
+        },
+        {
+          "id": "no-truncation",
+          "status": "PASS",
+          "detail": "acquisition never writes or truncates the lock file (size 0)"
+        },
+        {
+          "id": "lsof-records",
+          "status": "INFO",
+          "detail": {
+            "holder": {
+              "pid": 81520,
+              "access": "u",
+              "lock": " "
+            },
+            "opener": {
+              "pid": 81521,
+              "access": "u",
+              "lock": " "
+            }
+          }
+        },
+        {
+          "id": "lsof-not-ownership-evidence",
+          "status": "PASS",
+          "detail": "lsof lists holder and non-locking opener identically (no flock status on macOS): open-file evidence does not identify the lock owner"
+        },
+        {
+          "id": "opener-never-accepted",
+          "status": "PASS",
+          "detail": "no process is accepted as lock owner ⇒ automatic signalling of non-child processes is prohibited on macOS"
+        },
+        {
+          "id": "probe-interference",
+          "status": "INFO",
+          "detail": "300 acquisitions under a tight probe loop: single attempt EAGAIN 3/300; with 3 bounded retries 0/300"
+        },
+        {
+          "id": "bounded-retry-effective",
+          "status": "PASS",
+          "detail": "retry never makes it worse"
+        }
+      ]
+    },
+    {
+      "name": "locks-sockets",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "abstract-namespace",
+          "status": "INFO",
+          "detail": "darwin: bind \"\\0…\" ⇒ EINVAL"
+        },
+        {
+          "id": "fs-socket-stale-after-sigkill",
+          "status": "PASS",
+          "detail": "rebind after holder SIGKILL ⇒ EADDRINUSE (takeover would need probe+unlink: racy, rejected by ADR-0006 §3)"
+        },
+        {
+          "id": "fs-socket-path-limit",
+          "status": "INFO",
+          "detail": "sun_path limit: 104 bytes incl. NUL"
+        },
+        {
+          "id": "tcp-loopback-exclusive",
+          "status": "PASS",
+          "detail": "second bind 127.0.0.1:54919 ⇒ RESULT EADDRINUSE"
+        },
+        {
+          "id": "tcp-wildcard-cobind",
+          "status": "INFO",
+          "detail": "another process binding 0.0.0.0:54919 while 127.0.0.1 is held ⇒ RESULT OK (OK = squatting/co-binding possible)"
+        },
+        {
+          "id": "tcp-release-on-sigkill",
+          "status": "PASS",
+          "detail": "rebind after SIGKILL ⇒ RESULT OK"
+        }
+      ]
+    },
+    {
+      "name": "procs",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "ps-table-cost",
+          "status": "INFO",
+          "detail": "346 processes of uid 501 in 75.0 ms"
+        },
+        {
+          "id": "identity-pgid-is-pid",
+          "status": "PASS",
+          "detail": "worker pid 81589 pgid 81589 (detached ⇒ own group)"
+        },
+        {
+          "id": "start-time",
+          "status": "INFO",
+          "detail": "not available without /bin/ps (setuid); identity does not rely on it"
+        },
+        {
+          "id": "lsof-coverage",
+          "status": "PASS",
+          "detail": "0 pid(s) missing from the first lsof scan (); after re-check, persistent gaps: none"
+        },
+        {
+          "id": "discover-by-instance",
+          "status": "PASS",
+          "detail": "pgrep matcher for '--mode rpc' ∩ '--mode-instance <id>': 81589"
+        },
+        {
+          "id": "decoy-rejected",
+          "status": "PASS",
+          "detail": "a decoy whose argv contains both tokens but which is not a group leader is rejected: candidates 81589,81597 ⇒ after pgid==pid 81589"
+        },
+        {
+          "id": "group-members",
+          "status": "PASS",
+          "detail": "group 81589: 81589,81590 (escaped setsid child 81591 not a member)"
+        },
+        {
+          "id": "cwd-scan-finds-worker",
+          "status": "PASS",
+          "detail": "cwd scan of \"/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-proc-LZNtNm/Worktree Ü\": 81589,81590,81591 in 59 ms"
+        },
+        {
+          "id": "cwd-scan-finds-children",
+          "status": "PASS",
+          "detail": "children (incl. escaped) inherit the cwd and are found"
+        },
+        {
+          "id": "group-kill",
+          "status": "PASS",
+          "detail": "group 81589 empty after kill(-pgid, SIGTERM)"
+        },
+        {
+          "id": "escaped-child-survives",
+          "status": "PASS",
+          "detail": "setsid descendant survives group kill (ADR-0004 W5) and is still found by the cwd scan"
+        },
+        {
+          "id": "residue-detected",
+          "status": "PASS",
+          "detail": "residue in worktree: 81591"
+        },
+        {
+          "id": "residue-cleared",
+          "status": "PASS",
+          "detail": "after the residue exits the scan is empty"
+        },
+        {
+          "id": "tmp-canonical",
+          "status": "INFO",
+          "detail": "os.tmpdir() realpath is under /private (non-canonical /var symlink)"
+        }
+      ]
+    },
+    {
+      "name": "procs-in-seatbelt",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "ps-table-cost",
+          "status": "INFO",
+          "detail": "346 processes of uid 501 in 72.1 ms"
+        },
+        {
+          "id": "identity-pgid-is-pid",
+          "status": "PASS",
+          "detail": "worker pid 81629 pgid 81629 (detached ⇒ own group)"
+        },
+        {
+          "id": "start-time",
+          "status": "INFO",
+          "detail": "not available without /bin/ps (setuid); identity does not rely on it"
+        },
+        {
+          "id": "lsof-coverage",
+          "status": "PASS",
+          "detail": "0 pid(s) missing from the first lsof scan (); after re-check, persistent gaps: none"
+        },
+        {
+          "id": "discover-by-instance",
+          "status": "PASS",
+          "detail": "pgrep matcher for '--mode rpc' ∩ '--mode-instance <id>': 81629"
+        },
+        {
+          "id": "decoy-rejected",
+          "status": "PASS",
+          "detail": "a decoy whose argv contains both tokens but which is not a group leader is rejected: candidates 81629,81646 ⇒ after pgid==pid 81629"
+        },
+        {
+          "id": "group-members",
+          "status": "PASS",
+          "detail": "group 81629: 81629,81630 (escaped setsid child 81631 not a member)"
+        },
+        {
+          "id": "cwd-scan-finds-worker",
+          "status": "PASS",
+          "detail": "cwd scan of \"/private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/piorch-proc-ezjFeh/Worktree Ü\": 81629,81630,81631 in 53 ms"
+        },
+        {
+          "id": "cwd-scan-finds-children",
+          "status": "PASS",
+          "detail": "children (incl. escaped) inherit the cwd and are found"
+        },
+        {
+          "id": "group-kill",
+          "status": "PASS",
+          "detail": "group 81629 empty after kill(-pgid, SIGTERM)"
+        },
+        {
+          "id": "escaped-child-survives",
+          "status": "PASS",
+          "detail": "setsid descendant survives group kill (ADR-0004 W5) and is still found by the cwd scan"
+        },
+        {
+          "id": "residue-detected",
+          "status": "PASS",
+          "detail": "residue in worktree: 81631"
+        },
+        {
+          "id": "residue-cleared",
+          "status": "PASS",
+          "detail": "after the residue exits the scan is empty"
+        },
+        {
+          "id": "tmp-canonical",
+          "status": "INFO",
+          "detail": "os.tmpdir() realpath is under /private (non-canonical /var symlink)"
+        }
+      ]
+    },
+    {
+      "name": "occupancy",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "baseline",
+          "status": "INFO",
+          "detail": "ok, 0 holders"
+        },
+        {
+          "id": "baseline-established",
+          "status": "PASS",
+          "detail": "an untouched host: occupancy is established and empty (no spurious unknowns)"
+        },
+        {
+          "id": "case: exact root",
+          "status": "PASS",
+          "detail": "pid 81677: inside (expected inside)"
+        },
+        {
+          "id": "case: descendant",
+          "status": "PASS",
+          "detail": "pid 81678: inside (expected inside)"
+        },
+        {
+          "id": "case: via symlink alias of a descendant",
+          "status": "PASS",
+          "detail": "pid 81679: inside (expected inside)"
+        },
+        {
+          "id": "case: outside",
+          "status": "PASS",
+          "detail": "pid 81686: not inside (expected outside)"
+        },
+        {
+          "id": "case: string-prefix sibling",
+          "status": "PASS",
+          "detail": "pid 81687: not inside (expected outside)"
+        },
+        {
+          "id": "case: firmlink spelling of a descendant",
+          "status": "PASS",
+          "detail": "pid 81689: inside (expected inside)"
+        },
+        {
+          "id": "case: case-variant spelling",
+          "status": "PASS",
+          "detail": "pid 81698: inside (expected inside)"
+        },
+        {
+          "id": "string-containment-would-miss",
+          "status": "INFO",
+          "detail": "none on this host"
+        },
+        {
+          "id": "scan-established",
+          "status": "PASS",
+          "detail": "all processes classified"
+        },
+        {
+          "id": "deleted-cwd-is-unknown",
+          "status": "PASS",
+          "detail": "process with a deleted cwd ⇒ unknown: cwd path ENOENT (deleted or renamed)"
+        }
+      ]
+    },
+    {
+      "name": "occupancy-in-seatbelt",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "baseline",
+          "status": "INFO",
+          "detail": "ok, 0 holders"
+        },
+        {
+          "id": "baseline-established",
+          "status": "PASS",
+          "detail": "an untouched host: occupancy is established and empty (no spurious unknowns)"
+        },
+        {
+          "id": "case: exact root",
+          "status": "PASS",
+          "detail": "pid 81712: inside (expected inside)"
+        },
+        {
+          "id": "case: descendant",
+          "status": "PASS",
+          "detail": "pid 81713: inside (expected inside)"
+        },
+        {
+          "id": "case: via symlink alias of a descendant",
+          "status": "PASS",
+          "detail": "pid 81716: inside (expected inside)"
+        },
+        {
+          "id": "case: outside",
+          "status": "PASS",
+          "detail": "pid 81717: not inside (expected outside)"
+        },
+        {
+          "id": "case: string-prefix sibling",
+          "status": "PASS",
+          "detail": "pid 81718: not inside (expected outside)"
+        },
+        {
+          "id": "case: firmlink spelling of a descendant",
+          "status": "PASS",
+          "detail": "pid 81719: inside (expected inside)"
+        },
+        {
+          "id": "case: case-variant spelling",
+          "status": "PASS",
+          "detail": "pid 81720: inside (expected inside)"
+        },
+        {
+          "id": "string-containment-would-miss",
+          "status": "INFO",
+          "detail": "none on this host"
+        },
+        {
+          "id": "scan-established",
+          "status": "PASS",
+          "detail": "all processes classified"
+        },
+        {
+          "id": "deleted-cwd-is-unknown",
+          "status": "PASS",
+          "detail": "process with a deleted cwd ⇒ unknown: cwd path ENOENT (deleted or renamed)"
+        }
+      ]
+    },
+    {
+      "name": "fs",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "snapshot-sequence",
+          "status": "PASS",
+          "detail": "rename over existing ok; directory fsync ⇒ OK"
+        },
+        {
+          "id": "o-excl",
+          "status": "PASS",
+          "detail": "O_EXCL on existing ⇒ EEXIST"
+        },
+        {
+          "id": "fsync-cost",
+          "status": "INFO",
+          "detail": "2.67 ms per append+fsync (consistent with F_FULLFSYNC)"
+        },
+        {
+          "id": "permissions",
+          "status": "PASS",
+          "detail": "file 600, dir 700 (umask 22)"
+        },
+        {
+          "id": "case-sensitivity",
+          "status": "INFO",
+          "detail": "case-INSENSITIVE (APFS default)"
+        },
+        {
+          "id": "realpath-js-case",
+          "status": "INFO",
+          "detail": "fs.realpathSync(\"…/casetest\") ⇒ …/casetest"
+        },
+        {
+          "id": "realpath-native-canonical-case",
+          "status": "PASS",
+          "detail": "fs.realpathSync.native(\"…/casetest\") ⇒ …/CaseTest (must equal on-disk name)"
+        },
+        {
+          "id": "normalization-insensitive",
+          "status": "INFO",
+          "detail": "NFD spelling opens the NFC directory (normalization-insensitive)"
+        },
+        {
+          "id": "realpath-native-canonical-normalization",
+          "status": "PASS",
+          "detail": "realpath.native(NFD) returns stored NFC"
+        },
+        {
+          "id": "tmpdir-symlink",
+          "status": "INFO",
+          "detail": "/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T/ → /private/var/folders/7b/f65mpmy161z74v2w6fds7lg80000gn/T"
+        },
+        {
+          "id": "link-no-overwrite",
+          "status": "PASS",
+          "detail": "second link() to an existing name ⇒ EEXIST"
+        },
+        {
+          "id": "symlink-loop-code",
+          "status": "PASS",
+          "detail": "self-referencing symlink ⇒ ELOOP"
+        },
+        {
+          "id": "o-nofollow-code",
+          "status": "INFO",
+          "detail": "O_NOFOLLOW on a symlink ⇒ ELOOP"
+        },
+        {
+          "id": "state-fs-type",
+          "status": "INFO",
+          "detail": "$HOME statfs type 0x1a "
+        },
+        {
+          "id": "lstat-symlink-mode",
+          "status": "INFO",
+          "detail": "lstat on symlink isSymbolicLink=true"
+        }
+      ]
+    },
+    {
+      "name": "isolation-macos",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "control-unsandboxed",
+          "status": "INFO",
+          "detail": {
+            "allowed": "CONNECTED",
+            "forbiddenLoopback": "CONNECTED",
+            "allowed2": "CONNECTED",
+            "testNet": "skipped",
+            "ipv6": "ECONNREFUSED",
+            "dns": "skipped",
+            "ownServer": "OK",
+            "ownServerEphemeral": "OK",
+            "udp": "skipped",
+            "childAllowed": "OK"
+          }
+        },
+        {
+          "id": "positive-control",
+          "status": "PASS",
+          "detail": "both loopback listeners reachable without the sandbox"
+        },
+        {
+          "id": "sandboxed",
+          "status": "INFO",
+          "detail": {
+            "allowed": "CONNECTED",
+            "forbiddenLoopback": "EPERM",
+            "testNet": "EPERM",
+            "ipv6": "EPERM",
+            "dns": "ENOTFOUND",
+            "ownServer": "OK",
+            "ownServerEphemeral": "SELF-CONNECT EPERM",
+            "udp": "EPERM",
+            "childCurl": "curl: (7) Failed to connect to 192.0.2.1 port 80 after 0 ms: Couldn't connect to server",
+            "childAllowed": "OK"
+          }
+        },
+        {
+          "id": "allowlisted-port-reachable",
+          "status": "PASS",
+          "detail": "mock port 54920: CONNECTED"
+        },
+        {
+          "id": "other-loopback-denied",
+          "status": "PASS",
+          "detail": "other loopback port 54921: EPERM"
+        },
+        {
+          "id": "ipv6-loopback-denied",
+          "status": "PASS",
+          "detail": "::1:54921: EPERM"
+        },
+        {
+          "id": "external-denied-by-kernel",
+          "status": "PASS",
+          "detail": "192.0.2.1:443: EPERM (EPERM = denied, not a timeout)"
+        },
+        {
+          "id": "dns-denied",
+          "status": "PASS",
+          "detail": "dns.lookup: ENOTFOUND"
+        },
+        {
+          "id": "udp-denied",
+          "status": "PASS",
+          "detail": "udp send: EPERM"
+        },
+        {
+          "id": "own-mock-server-works",
+          "status": "PASS",
+          "detail": "mock inside the sandbox on reserved port 54922: OK"
+        },
+        {
+          "id": "ephemeral-mock-port",
+          "status": "INFO",
+          "detail": "mock on an ephemeral (non-allowlisted) port: SELF-CONNECT EPERM ⇒ the harness must pre-reserve mock ports"
+        },
+        {
+          "id": "child-process-inherits",
+          "status": "PASS",
+          "detail": "curl to TEST-NET: curl: (7) Failed to connect to 192.0.2.1 port 80 after 0 ms: Couldn't connect to server; curl to the mock: OK"
+        },
+        {
+          "id": "sandbox-exec-available",
+          "status": "INFO",
+          "detail": "exit 0; sandbox-exec is marked deprecated in its man page but ships with macOS 26.2"
+        }
+      ]
+    },
+    {
+      "name": "isolation-gaps",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "control-launchd-reaches-trap",
+          "status": "PASS",
+          "detail": "unsandboxed launchd job: reached the trap 81762"
+        },
+        {
+          "id": "control-launchservices-reaches-trap",
+          "status": "PASS",
+          "detail": "unsandboxed open <app>: reached the trap "
+        },
+        {
+          "id": "base-mach-service",
+          "status": "INFO",
+          "detail": "pasteboard (non-allowlisted Mach service) under the base profile: rc=0"
+        },
+        {
+          "id": "base-launchd",
+          "status": "INFO",
+          "detail": {
+            "reached": false,
+            "out": "Bootstrap failed: 5: Input/output error\nTry re-running the command as root for richer errors."
+          }
+        },
+        {
+          "id": "base-launchservices",
+          "status": "INFO",
+          "detail": {
+            "reached": true,
+            "out": ""
+          }
+        },
+        {
+          "id": "base-unix-socket",
+          "status": "INFO",
+          "detail": {
+            "reached": false,
+            "out": "EPERM"
+          }
+        },
+        {
+          "id": "base-basics",
+          "status": "INFO",
+          "detail": "{\"mock\":\"CONNECTED\",\"home\":true,\"user\":true,\"git\":0,\"bash\":\"ok\",\"pi\":0}"
+        },
+        {
+          "id": "gap1-launchd-base",
+          "status": "INFO",
+          "detail": "base profile: launchd escape refused by launchd for a sandboxed caller (Bootstrap failed: 5: Input/output error\nTry re-running the command as root for richer errors.)"
+        },
+        {
+          "id": "gap1-reproduced-launchservices",
+          "status": "PASS",
+          "detail": "base profile: LaunchServices escape REACHED the trap (gap reproduced)"
+        },
+        {
+          "id": "base-unix-socket-denied",
+          "status": "PASS",
+          "detail": "filesystem unix socket from the sandbox: EPERM"
+        },
+        {
+          "id": "hardened-mach-allowlist-effective",
+          "status": "PASS",
+          "detail": "pasteboard under the hardened profile: rc=1 (unreachable)"
+        },
+        {
+          "id": "hardened-launchd",
+          "status": "INFO",
+          "detail": {
+            "reached": false,
+            "out": "Bootstrap failed: 5: Input/output error\nTry re-running the command as root for richer errors."
+          }
+        },
+        {
+          "id": "hardened-launchservices",
+          "status": "INFO",
+          "detail": {
+            "reached": false,
+            "out": "The application cannot be opened for an unexpected reason, error=Error Domain=NSOSStatusErrorDomain Code=-10827 \"kLSNoExecutableErr: The executable is missing\" UserInfo={_LSLine=4273, _LSFunction=_LSOpenStuffCallLocal, _LSFile=LSOpenCore.mm, _LSErrorMessage=kLSNoExecutableErr}"
+          }
+        },
+        {
+          "id": "hardened-unix-socket",
+          "status": "INFO",
+          "detail": {
+            "reached": false,
+            "out": "EPERM"
+          }
+        },
+        {
+          "id": "hardened-basics",
+          "status": "INFO",
+          "detail": "{\"mock\":\"CONNECTED\",\"home\":true,\"user\":true,\"git\":0,\"bash\":\"ok\",\"pi\":0}"
+        },
+        {
+          "id": "hardened-launchd-closed",
+          "status": "PASS",
+          "detail": "launchctl bootstrap+kickstart: Bootstrap failed: 5: Input/output error\nTry re-running the command as root for richer errors."
+        },
+        {
+          "id": "hardened-launchservices-closed",
+          "status": "PASS",
+          "detail": "open <app>: The application cannot be opened for an unexpected reason, error=Error Domain=NSOSStatusErrorDomain Code=-10827 \"kLSNoExecutableErr: The executable is missing\" UserInfo={_LSLine=4273, _LSFunction=_LSOpenStuffCallLocal, _LSFile=LSOpenCore.mm, _LSErrorMessage=kLSNoExecutableErr}"
+        },
+        {
+          "id": "hardened-unix-socket-denied",
+          "status": "PASS",
+          "detail": "EPERM"
+        },
+        {
+          "id": "hardened-basics",
+          "status": "PASS",
+          "detail": "{\"mock\":\"CONNECTED\",\"home\":true,\"user\":true,\"git\":0,\"bash\":\"ok\",\"pi\":0}"
+        },
+        {
+          "id": "gap2-reproduced",
+          "status": "PASS",
+          "detail": "reserve-then-bind: a host listener squatting reserved port 54941 is reachable from inside: CONNECTED (trap hits 1)"
+        },
+        {
+          "id": "gap2-closed-by-inherited-socket",
+          "status": "PASS",
+          "detail": "sandboxed mock serves on the inherited socket (SELF mock); a host process trying to take port 54943 meanwhile: EADDRINUSE"
+        }
+      ]
+    },
+    {
+      "name": "isolation-gaps-linux",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "platform",
+          "status": "INFO",
+          "detail": "darwin: linux only (run on Fedora)"
+        }
+      ]
+    },
+    {
+      "name": "pty",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "child-has-tty",
+          "status": "PASS",
+          "detail": "TTY true true 120x40"
+        },
+        {
+          "id": "keys-arrive",
+          "status": "PASS",
+          "detail": "typed text reaches the child"
+        },
+        {
+          "id": "ctrl-c-byte-in-raw-mode",
+          "status": "PASS",
+          "detail": "Ctrl-C arrives as a byte in raw mode (as Pi's TUI expects)"
+        },
+        {
+          "id": "streaming-unbuffered",
+          "status": "PASS",
+          "detail": "TICK visible 332 ms after start"
+        },
+        {
+          "id": "wrapper-exits-with-child",
+          "status": "PASS",
+          "detail": "wrapper exit code 7"
+        }
+      ]
+    },
+    {
+      "name": "pi-seatbelt-smoke",
+      "platform": "darwin",
+      "node": "v24.12.0",
+      "results": [
+        {
+          "id": "C2-external-denied",
+          "status": "PASS",
+          "detail": "backend seatbelt: connect 1.1.1.1:443 ⇒ EPERM (expected EPERM), logged=true"
+        },
+        {
+          "id": "mock-on-held-socket",
+          "status": "PASS",
+          "detail": "mock listening on 54945 (allowlisted: 54945,54946,54947,54948)"
+        },
+        {
+          "id": "C1-pi-request-reaches-mock",
+          "status": "PASS",
+          "detail": "Pi 1.10.0: prompt ok, settled=true, mock requests=1"
+        },
+        {
+          "id": "netlog",
+          "status": "INFO",
+          "detail": {
+            "tcp": [
+              "1.1.1.1:443",
+              "127.0.0.1:54945"
+            ],
+            "dns": [
+              "127.0.0.1"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

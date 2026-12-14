@@ -3,7 +3,7 @@
 // Control: gate auto-allowed; a typed prompt must produce >=1 request.
 import { ensureSandbox } from "./lib/env.mjs";
 ensureSandbox();
-const { spawn } = await import("node:child_process");
+const { spawnPty } = await import("./lib/pty.mjs");
 const { rmSync } = await import("node:fs");
 const { startMock } = await import("./lib/mock-llm.mjs");
 const { makeAgentDir, PROBE_EXTENSION, piRelease } = await import("./lib/env.mjs");
@@ -20,7 +20,7 @@ async function runTui(autoAllow) {
 		"--agent-dir", ad.dir, "--offline", "--no-extensions", "-e", PROBE_EXTENSION,
 		"--no-skills", "--no-prompt-templates", "--no-context-files", "--no-session", "--tui-mode", "regular",
 	].map((a) => `'${a}'`).join(" ");
-	const child = spawn("script", ["-qfec", `stty cols 120 rows 40; exec ${piCmd}`, "/dev/null"], {
+	const child = spawnPty(`stty cols 120 rows 40; exec ${piCmd}`, {
 		cwd: ad.work,
 		env: {
 			...process.env,

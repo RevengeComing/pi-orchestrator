@@ -93,7 +93,19 @@ export async function startMock() {
 		res.end("{}");
 	}
 
-	await new Promise((r) => server.listen(0, "127.0.0.1", r));
+	// PROBE_MOCK_FDS (macOS Seatbelt backend): listening sockets bound by lib/seatbelt-launch.mjs and inherited as
+	// fds 3…; the first one is adopted and the rest stay available for sub-probes (lib/env.mjs#subprobeSpawnOptions).
+	// Unset (Linux network namespace): ephemeral loopback port, as before.
+	const fds = (process.env.PROBE_MOCK_FDS ?? "").split(",").filter(Boolean).map(Number);
+	if (fds.length) {
+		process.env.PROBE_MOCK_FDS = fds.slice(1).join(",");
+		await new Promise((r, j) => {
+			server.once("error", j);
+			server.listen({ fd: fds[0] }, r);
+		});
+	} else {
+		await new Promise((r) => server.listen(0, "127.0.0.1", r));
+	}
 	const port = server.address().port;
 
 	return {

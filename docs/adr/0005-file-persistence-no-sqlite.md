@@ -4,6 +4,7 @@
   worktree ownership with durable reservations (with ADR-0006), crash-safe spawn sequence, terminal-evidence rules,
   task payload persistence, journal durability details, lock semantics alignment
 - Date: 2026-12-11
+- Amended 2026-12-14 by ADR-0011: platforms Linux and macOS (§1); control lock via the platform lock backend (§4.1); discovery via `ProcessInspector` (§4.3); macOS durability (§5); path identity (§8); verification on both platforms (§10).
 - Platform: Fedora 40, Node 22.24, local filesystem (ext4/btrfs/xfs) under `$HOME`
 
 ## 1. Context
@@ -15,6 +16,10 @@ explicit recovery, not throughput. Constraints:
 - one writer at a time (the lock-owning controller);
 - Pi session files remain the only store of conversation history, and the orchestrator reads them, never writes them;
 - no native Node modules (`pi install` and Pi upgrades must keep working).
+
+
+**Amendment 2026-12-14 (ADR-0011 §2.1, §2.6).** Platforms: Linux (ext4/btrfs/xfs) and macOS (APFS/HFS+). `stateDir`
+must be on a local filesystem of the platform's `statfs` allowlist, otherwise `STATE_DIR_UNSUPPORTED`.
 
 ## 2. Decision summary
 
@@ -69,6 +74,13 @@ All files 0600, directories 0700. Every JSON record and snapshot carries `"schem
   **read-only**. If the held lock server fails later, the controller becomes read-only immediately
   (ADR-0006 §3).
 
+
+**Amendment 2026-12-14 (ADR-0011 §2.3).** The control lock is acquired through the platform `LockBackend` (Linux:
+the abstract socket above; macOS: an `O_EXLOCK` lock file under `~/Library/Application Support/pi-orchestrator/locks/v1/control/`).
+Its key is derived from `(dev, ino)` of `stateDir`, not from a path string. Acquisition is asynchronous and resolves
+only after kernel ownership is confirmed; no state read that could lead to a write happens before that. Semantics are
+unchanged: non-blocking, atomic, kernel-released, metadata separate, read-only on failure or loss.
+
 ### 4.2 Read-only controller
 
 A read-only controller **must not**: write or replace any snapshot, append to any journal, truncate or repair any
@@ -105,6 +117,13 @@ The new controller enables dispatch only after task recovery (§6), orphan resol
 cooperating roles (passive Pis included) respect `reserved` and `quarantined` reservations (ADR-0006 §4.3), not
 only the controller.
 
+
+**Amendment 2026-12-14 (ADR-0011 §2.4).** Discovery "by instance id" uses `ProcessInspector.matchArgv`
+(`/proc/*/cmdline` on Linux, the `pgrep` matcher on macOS). On macOS a discovered process is **never** verified (no start
+time, no process-specific lock ownership; ADR-0011 §2.4). The record is an unverified orphan: dispatch stays refused,
+nothing is signalled, and the reservation is not released until the user has resolved the process and the
+workspace evidence of ADR-0011 §2.7 holds.
+
 ## 5. S3: Persistence guarantees
 
 ### 5.1 Definitions
@@ -124,6 +143,11 @@ only the controller.
 On failure before step 3, the temp file is removed. Leftover `.tmp-*` files found at startup are moved to
 `quarantine/` by the lock owner and reported, never read as state.
 Derived snapshots (`run.json`) use steps 1–3 only (atomic, not durable), because they can be rebuilt.
+
+
+**Amendment 2026-12-14 (ADR-0011 §2.6, M6).** On macOS, Node/libuv `fsync` issues `fcntl(F_FULLFSYNC)` (fallback
+`F_BARRIERFSYNC`, then `fsync`), so "durable" means a device cache flush there too; directory `fsync` works on APFS.
+The sequence above is shared code on both platforms.
 
 ### 5.3 Journal append
 
@@ -299,6 +323,11 @@ Reconciliation at startup (lock owner only), in this fixed order: registry → t
   path is built with `path.join(stateDir, …)` from validated ids and checked to resolve inside `stateDir` (realpath
   prefix check) before use. Anything else is `INVALID_ID`.
 
+
+**Amendment 2026-12-14 (ADR-0011 §2.5).** The realpath check uses `fs.realpathSync.native`; `stateDir` identity for
+the control lock uses `(dev, ino)`. Identifiers are validated case-exactly (UUIDs lowercase, ULIDs uppercase), so
+case-insensitive volumes cannot make two valid ids collide.
+
 ## 9. Consequences
 
 - Small implementation: atomic-write helper, journal append/read with torn-tail handling, abstract-socket lock,
@@ -335,3 +364,5 @@ Reconciliation at startup (lock owner only), in this fixed order: registry → t
 - Path traversal attempts (`../`, absolute paths, NUL, alias as path) → `INVALID_ID`.
 - Probe to establish whether Pi persists a user message before any provider request or tool execution (informs the
   "no message ⇒ not delivered" rule in §6; until then that rule stays `unknown`).
+
+**Amendment 2026-12-14 (ADR-0011 §5).** Every item above is verified natively on Linux and on macOS.

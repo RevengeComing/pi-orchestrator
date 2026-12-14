@@ -21,11 +21,13 @@ and [ADR-0003](docs/adr/0003-extension-integration-contract.md).
 
 ## Requirements
 
-- Pi **1.9.1** or **1.10.0** (managed install). Other versions are refused with `PI_UNSUPPORTED`.
+- Pi (managed install), per platform: **Linux 1.9.1 or 1.10.0**, **macOS 1.10.0** (1.9.1 on macOS is unverified).
+  Other combinations are refused with `PI_UNSUPPORTED`.
   **Do not run `pi update` until a release of this harness lists the new Pi version.**
-- Node 22.
-- Validated on Linux (Fedora 40). macOS and Windows are not v1 targets
-  ([spec §1.3](docs/IMPLEMENTATION_SPEC.md)); the compatibility probes require Linux user namespaces.
+- Node 22 (Linux evidence) or the Node your Pi runs on (macOS evidence: Node 24.12).
+- Platforms: **Linux and macOS** ([ADR-0011](docs/adr/0011-supported-platforms-and-platform-abstraction.md)); Windows
+  is out of scope. Evidence per platform is in [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) §8. The compatibility
+  probes refuse to run without enforced test isolation (Linux user+network namespaces, macOS `sandbox-exec`).
 
 ## Quick start (mode manager)
 
@@ -55,7 +57,7 @@ Terms as defined in [ADR-0010 §4](docs/adr/0010-worker-trust-and-tool-policy-bo
 
 | Level | Item |
 |---|---|
-| **Enforced** | Exact provider/model/thinking/tool application with read-back verification; no fallback model, no clamped thinking level. Model requests denied while initializing, switching or blocked, on the 23 request paths proven in [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) (Pi 1.9.1 and 1.10.0). |
+| **Enforced** | Exact provider/model/thinking/tool application with read-back verification; no fallback model, no clamped thinking level. Model requests denied while initializing, switching or blocked, on the 23 request paths proven in [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) (Linux: Pi 1.9.1 and 1.10.0; macOS: Pi 1.10.0). |
 | **Enforced** | Tool allowlist: active tools, prompt tool list, and a `tool_call` gate that also covers nested calls. |
 | **Guard rail** | Path policies on Pi's file tools (advisory when `bash` is allowed). Not a security boundary. |
 | **Not provided** | Containment of `bash`; blocking of model calls made directly by **other extensions** (cell D15); WebSocket transports (`openai-codex` with `transport` ≠ `"sse"`); protection against prompt injection. |
@@ -91,7 +93,7 @@ npm run test:integration   # M1 matrix against the real mode manager
 
 All tests run offline with mock providers and fake credentials; nothing sends paid requests or touches
 `~/.pi/agent`. Supporting a new Pi version means: bump the exact host pins in `package.json`, rerun the probes,
-update `SUPPORTED_PI_VERSIONS` and `docs/COMPATIBILITY.md` ([ADR-0001 C1](docs/adr/0001-two-packages-no-shared-package.md)).
+update `SUPPORTED_PI_VERSIONS_BY_PLATFORM` (per platform, native evidence only) and `docs/COMPATIBILITY.md` ([ADR-0001 C1](docs/adr/0001-two-packages-no-shared-package.md)).
 
 Contract fixtures in `contracts/mode-manager/v1/` may be regenerated with
 `UPDATE_CONTRACT_FIXTURES=1 npx vitest run contract` until protocol v1 is released (M2); after that they are

@@ -1,14 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { checkCtxCapabilities, checkPiCapabilities, checkVersion } from "../src/compat.ts";
+import { checkCtxCapabilities, checkPiCapabilities, checkVersion, SUPPORTED_PI_VERSIONS, supportedPiVersions } from "../src/compat.ts";
 import { HelloEntrySchema, parseModeArgs, schemaErrors, TransitionEntrySchema } from "../src/protocol.ts";
 
 describe("compatibility checks (ADR-0001 C2)", () => {
-	it("accepts the tested versions", () => {
-		expect(checkVersion("1.9.1", {})).toEqual({ ok: true, untested: false });
-		expect(checkVersion("1.10.0", {})).toEqual({ ok: true, untested: false });
+	it("accepts the versions tested on each platform (ADR-0011 §2.1)", () => {
+		expect(checkVersion("1.9.1", {}, "linux")).toEqual({ ok: true, untested: false });
+		expect(checkVersion("1.10.0", {}, "linux")).toEqual({ ok: true, untested: false });
+		expect(checkVersion("1.10.0", {}, "darwin")).toEqual({ ok: true, untested: false });
+	});
+	it("Pi 1.9.1 on macOS has no native evidence: refused unless explicitly opted in as untested", () => {
+		const r = checkVersion("1.9.1", {}, "darwin");
+		expect(r.ok).toBe(false);
+		if (!r.ok) {
+			expect(r.code).toBe("PI_UNSUPPORTED");
+			expect(r.message).toContain("darwin");
+			expect(r.message).toContain("1.10.0");
+		}
+		expect(checkVersion("1.9.1", { PI_HARNESS_ALLOW_UNTESTED_PI: "1" }, "darwin")).toEqual({ ok: true, untested: true });
+	});
+	it("platforms without evidence (e.g. win32) have no tested versions", () => {
+		expect(supportedPiVersions("win32")).toEqual([]);
+		expect(checkVersion("1.10.0", {}, "win32").ok).toBe(false);
+	});
+	it("the default platform is the running one", () => {
+		expect(SUPPORTED_PI_VERSIONS).toEqual(supportedPiVersions(process.platform));
+		expect(checkVersion("1.10.0", {})).toEqual(checkVersion("1.10.0", {}, process.platform));
 	});
 	it("rejects an untested version with an actionable message", () => {
-		const r = checkVersion("1.11.0", {});
+		const r = checkVersion("1.11.0", {}, "linux");
 		expect(r.ok).toBe(false);
 		if (!r.ok) {
 			expect(r.code).toBe("PI_UNSUPPORTED");
@@ -18,7 +37,7 @@ describe("compatibility checks (ADR-0001 C2)", () => {
 		}
 	});
 	it("opt-in allows untested versions but marks them untested", () => {
-		expect(checkVersion("1.11.0", { PI_HARNESS_ALLOW_UNTESTED_PI: "1" })).toEqual({ ok: true, untested: true });
+		expect(checkVersion("1.11.0", { PI_HARNESS_ALLOW_UNTESTED_PI: "1" }, "linux")).toEqual({ ok: true, untested: true });
 	});
 	it("reports each missing pi capability", () => {
 		const pi: Record<string, unknown> = {};

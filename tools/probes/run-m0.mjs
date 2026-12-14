@@ -10,12 +10,14 @@ const http = await import("node:http");
 const { join } = await import("node:path");
 const { randomUUID } = await import("node:crypto");
 const { startMock } = await import("./lib/mock-llm.mjs");
-const { readNetlog, fileHash, PROBE_EXTENSION, makeAgentDir } = await import("./lib/env.mjs");
+const { readNetlog, fileHash, PROBE_EXTENSION, makeAgentDir, subprobeSpawnOptions, runEnvironment, C2_EXPECTED_ERROR } = await import("./lib/env.mjs");
 const { withPi, prompt, settled, command, sleep, release } = await import("./lib/harness.mjs");
 
 const argv = process.argv.slice(2);
 const only = argv.includes("--only") ? new Set(argv[argv.indexOf("--only") + 1].split(",")) : undefined;
-const jsonOut = argv.includes("--json") ? argv[argv.indexOf("--json") + 1] : undefined;
+// "--json auto": tools/probes/results/<linux|darwin>/m0-results.json (historical Linux files stay untouched)
+const jsonArg = argv.includes("--json") ? argv[argv.indexOf("--json") + 1] : undefined;
+const jsonOut = jsonArg === "auto" ? (await import("node:path")).join(import.meta.dirname, "results", process.platform, "m0-results.json") : jsonArg;
 
 const MODEL_PREFIXES = ["/good", "/bad", "/anthropic", "/deepseek", "/evil"];
 const results = [];
@@ -127,7 +129,11 @@ await probe("C2", "positive control: external connect attempt is logged and fail
 		});
 	});
 	const logged = readNetlog().some((x) => x.kind === "tcp" && x.host === "1.1.1.1");
-	record("C2", "positive control: external connect attempt is logged and fails", logged && err !== "CONNECTED" ? "PASS" : "FAIL", { err, logged });
+	// The connect must fail with the error of the ENFORCING isolation backend (netns: no route; Seatbelt: denied by
+	// the kernel), not merely fail: a timeout or reset would not prove enforcement.
+	const backend = process.env.PROBE_SANDBOX_BACKEND;
+	const expected = C2_EXPECTED_ERROR[backend];
+	record("C2", "positive control: external connect attempt is logged and fails", logged && err !== "CONNECTED" && expected !== undefined && err === expected ? "PASS" : "FAIL", { err, logged, backend, expected });
 });
 
 await probe("C3", "positive control: WebSocket frames on an open connection are counted", async () => {
@@ -615,7 +621,7 @@ await probe("D21", "BLOCKED: SDK session.prompt()", async (since) => {
 
 await probe("D22", "BLOCKED: interactive TUI prompt (pseudo-terminal)", async () => {
 	const { spawnSync } = await import("node:child_process");
-	const r = spawnSync(process.execPath, [join(import.meta.dirname, "tui-probe.mjs")], { env: process.env, encoding: "utf8", timeout: 120000 });
+	const r = spawnSync(process.execPath, [join(import.meta.dirname, "tui-probe.mjs")], { env: process.env, encoding: "utf8", timeout: 120000, ...subprobeSpawnOptions() });
 	const line = (r.stdout ?? "").split("\n").find((l) => l.includes(" D22 ")) ?? "";
 	const jsonText = (r.stdout ?? "").slice(0, (r.stdout ?? "").lastIndexOf("}") + 1);
 	let ev = {};
@@ -848,8 +854,11 @@ await probe("XT2", "--tools read,ls: can setActiveTools enable edit?", async () 
 
 await Promise.race([mock.close(), sleep(2000)]);
 
-const out = { piVersion: release.version, hostVersions: release.hostVersions, ranAt: new Date().toISOString(), results };
-if (jsonOut) writeFileSync(jsonOut, JSON.stringify(out, null, 2));
+const out = { piVersion: release.version, hostVersions: release.hostVersions, ranAt: new Date().toISOString(), environment: runEnvironment(release), results };
+if (jsonOut) {
+	(await import("node:fs")).mkdirSync((await import("node:path")).dirname(jsonOut), { recursive: true });
+	writeFileSync(jsonOut, JSON.stringify(out, null, 2));
+}
 const counts = results.reduce((a, r) => ((a[r.verdict] = (a[r.verdict] ?? 0) + 1), a), {});
 console.log("\nSummary:", JSON.stringify(counts));
 process.exit(0);
